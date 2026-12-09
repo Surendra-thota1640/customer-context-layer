@@ -1,0 +1,160 @@
+version: 2
+
+# Gold: enforced contracts (dbt_project.yml), a data_type on every column, and
+# config.meta.pii on every column, never `direct` (scripts/check_pii_meta.py). Customer
+# grain is customer_key = hash_pii(user_id); user_id never appears here.
+
+models:
+  - name: dim_customers
+    description: One row per customer, without direct identifiers.
+    columns:
+      - name: customer_key
+        data_type: string
+        description: to_hex(sha256(concat(pii_salt, user_id))).
+        config: {meta: {pii: indirect}}
+        data_tests: [unique, not_null]
+      - name: age_band
+        data_type: string
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['<18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'unknown']
+      - name: gender
+        data_type: string
+        config: {meta: {pii: indirect}}
+      - name: country
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: city
+        data_type: string
+        config: {meta: {pii: indirect}}
+      - name: traffic_source
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: signup_date
+        data_type: date
+        config: {meta: {pii: indirect}}
+      - name: email_opt_in
+        data_type: boolean
+        config: {meta: {pii: none}}
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+      - name: sms_opt_in
+        data_type: boolean
+        config: {meta: {pii: none}}
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+      - name: consent_updated_at
+        data_type: timestamp
+        config: {meta: {pii: none}}
+
+  - name: fct_orders
+    description: One row per order.
+    columns:
+      - name: order_id
+        data_type: int64
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: customer_key
+        data_type: string
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: status
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: created_at
+        data_type: timestamp
+        config: {meta: {pii: none}}
+      - name: order_date
+        data_type: date
+        config: {meta: {pii: none}}
+      - name: item_count
+        data_type: int64
+        config: {meta: {pii: none}}
+      - name: gross_revenue_usd
+        data_type: float64
+        config: {meta: {pii: none}}
+
+  - name: fct_order_items
+    description: One row per order item.
+    columns:
+      - name: order_item_id
+        data_type: int64
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_type: int64
+        config: {meta: {pii: none}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: customer_key
+        data_type: string
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: product_id
+        data_type: int64
+        config: {meta: {pii: none}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: status
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: created_at
+        data_type: timestamp
+        config: {meta: {pii: none}}
+      - name: sale_price_usd
+        data_type: float64
+        config: {meta: {pii: none}}
+
+  - name: dim_products
+    description: One row per product.
+    columns:
+      - name: product_id
+        data_type: int64
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: product_name
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: brand
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: category
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: department
+        data_type: string
+        config: {meta: {pii: none}}
+      - name: cost_usd
+        data_type: float64
+        config: {meta: {pii: none}}
+      - name: retail_price_usd
+        data_type: float64
+        config: {meta: {pii: none}}
