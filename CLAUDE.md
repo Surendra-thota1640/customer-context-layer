@@ -113,10 +113,11 @@ uv run pre-commit run --all-files
 
 ## Proving ai-reader can't read PII (for the user to run)
 
-Claude's hook blocks this on purpose. Run it yourself after a dev build; it must fail with
-`Access Denied`:
+Claude's hook blocks this on purpose. The full procedure, with controls and a results table, is in
+[docs/pii.md](docs/pii.md#3-access-proof). The key step, after a dev build, must fail with
+`Access Denied` (the `ai` target impersonates `ai-reader`):
 
 ```bash
-bq query --use_legacy_sql=false --impersonate_service_account=ai-reader@ccl-surendrathota-01.iam.gserviceaccount.com \
-  'select count(*) from `ccl-surendrathota-01.ccl_restricted_pii.customers_pii`'
+cd dbt && DBT_TARGET=ai uv run dbt show --inline \
+  "select count(*) as n from \`ccl-surendrathota-01.ccl_restricted_pii.customers_pii\`"
 ```
