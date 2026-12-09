@@ -1,0 +1,15 @@
+.venv/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+.env
+dbt/.user.yml
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.claude/settings.local.json
+
+# MCP Toolbox binary (make toolbox) and local eval run logs
+.tools/
+evals/results/

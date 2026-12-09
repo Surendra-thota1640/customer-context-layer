@@ -1,0 +1,83 @@
+# PR checks: lint + unit tests, then a full dbt build into a throwaway dataset per PR.
+# GCP auth is keyless: Workload Identity Federation (scripts/setup_wif.sh, docs/ci.md,
+# docs/adr/0003-keyless-ci.md). No JSON service-account keys anywhere.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for Workload Identity Federation
+
+# Queue (don't cancel) runs of the same PR: they share ci_pr_<N>, and a cancelled run's
+# cleanup step would drop the dataset while the next run is building it.
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  DBT_CI_DATASET: ci_pr_${{ github.event.pull_request.number }}
+  DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no floating major tag
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups --locked
+
+      # The sqlfluff hook is skipped here: its dbt templater connects to BigQuery, so it
+      # runs as its own step after auth.
+      - name: pre-commit
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: sqlfluff-lint
+
+      - name: pytest
+        run: uv run pytest ingestion scripts evals
+
+      # Fork PRs get no OIDC token (and the WIF provider only trusts this repo), so the
+      # BigQuery steps run only for branches of this repository.
+      - name: Authenticate to Google Cloud (WIF)
+        id: auth
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: dbt deps
+        if: steps.auth.outcome == 'success'
+        working-directory: dbt
+        run: uv run dbt deps
+
+      # Databricks Metric Views are generated from _semantic.yml and committed (ADR 0004).
+      # Fails if the semantic layer changed and `make metric-views` was not rerun.
+      - name: Metric views up to date
+        if: steps.auth.outcome == 'success'
+        run: |
+          (cd dbt && uv run dbt parse --target dev -q)
+          uv run python scripts/export_metric_views.py --check
+
+      - name: sqlfluff
+        if: steps.auth.outcome == 'success'
+        run: uv run sqlfluff lint dbt/models
+
+      - name: dbt build (${{ env.DBT_CI_DATASET }}, location US)
+        if: steps.auth.outcome == 'success'
+        working-directory: dbt
+        run: uv run dbt build --target ci
+
+      # Runs even if the build failed or the run was cancelled. Deletes only
+      # ci_pr_<N> and ci_pr_<N>_<layer> (scripts/drop_ci_datasets.py refuses other names).
+      - name: Drop ${{ env.DBT_CI_DATASET }} datasets
+        if: always() && steps.auth.outcome == 'success'
+        run: uv run python scripts/drop_ci_datasets.py ${{ github.event.pull_request.number }}

@@ -1,0 +1,21 @@
+[project]
+name = "customer-context-layer"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "dbt-bigquery>=1.12.5",
+    "dbt-metricflow[dbt-bigquery]>=0.16,<0.17",
+    "faker>=40.69.0",
+    "fastmcp>=4.2.8",
+    "google-cloud-bigquery>=3.47.1",
+    "pyyaml>=6.0.4",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "sqlfluff>=4.6.0",
+    "sqlfluff-templater-dbt>=4.6.0",
+]
