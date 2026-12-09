@@ -69,12 +69,40 @@ for role in "${SA_ROLES[@]}"; do
     --member "serviceAccount:${SA_EMAIL}" --role "$role" --condition None --quiet >/dev/null
 done
 
+# Dataset read access goes through the dataset's access list (role READER = dataViewer),
+# like the Console does. `bq add-iam-policy-binding` on datasets needs BigQuery
+# allowlisting, which this project doesn't have.
+grant_dataset_reader() {
+  local ref="${PROJECT_ID}:$1" file status=0
+  file="$(mktemp)"
+  bq show --format=prettyjson "$ref" >"$file"
+  # Exit 0: entry added to $file. Exit 3: already there. Anything else: error.
+  python3 - "$file" "$SA_EMAIL" <<'PY' || status=$?
+import json
+import sys
+
+path, email = sys.argv[1:]
+with open(path) as f:
+    dataset = json.load(f)
+access = dataset.setdefault("access", [])
+if any(e.get("role") == "READER" and e.get("userByEmail") == email for e in access):
+    sys.exit(3)
+access.append({"role": "READER", "userByEmail": email})
+with open(path, "w") as f:
+    json.dump(dataset, f)
+PY
+  case "$status" in
+    0) bq update --source "$file" "$ref" || status=$? ;;
+    3) log "Already a reader of ${ref}: ${SA_EMAIL}"; status=0 ;;
+  esac
+  rm -f "$file"
+  return "$status"
+}
+
 for dataset in "${READ_DATASETS[@]}"; do
   [[ "$dataset" == *restricted_pii* ]] && { echo "refusing to grant on ${dataset}" >&2; exit 1; }
-  log "Granting roles/bigquery.dataViewer on ${PROJECT_ID}:${dataset} to ${SA_EMAIL}"
-  retry bq add-iam-policy-binding --project_id "$PROJECT_ID" \
-    --member "serviceAccount:${SA_EMAIL}" --role roles/bigquery.dataViewer \
-    "${PROJECT_ID}:${dataset}" >/dev/null
+  log "Granting READER (dataViewer) on ${PROJECT_ID}:${dataset} to ${SA_EMAIL}"
+  retry grant_dataset_reader "$dataset"
 done
 
 # --- Workload Identity pool + provider ------------------------------------------------
