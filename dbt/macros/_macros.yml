@@ -1,0 +1,26 @@
+version: 2
+
+macros:
+  - name: hash_pii
+    description: >
+      to_hex(sha256(concat(var('pii_salt'), cast(expr as string)))). Use for every
+      pseudonymous key, e.g. customer_key = hash_pii('user_id'). The salt is the pii_salt
+      var, read from the PII_SALT env var.
+    arguments:
+      - name: expr
+        type: string
+        description: SQL expression to hash.
+
+  - name: normalize_country
+    description: >
+      Maps localized country spellings in thelook (Deutschland, España, Brasil) to English,
+      so a country never appears twice in a group-by. Copied from thelook-claude-analytics.
+    arguments:
+      - name: column
+        type: string
+        description: SQL expression holding the country name.
+
+  - name: assert_pii_salt
+    description: >
+      on-run-start check. Raises if pii_salt is missing or shorter than 32 characters, so
+      run, build and test never write unsalted hashes. Returns a no-op `select 1`.

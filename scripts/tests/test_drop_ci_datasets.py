@@ -21,6 +21,7 @@ ALL = [
     "ci_pr_42_staging",
     "ci_pr_42_gold",
     "ci_pr_42_semantic",
+    "ci_pr_42_restricted_pii",
     "ci_pr_4",
     "ci_pr_4_gold",
     "ci_pr_420_gold",
@@ -37,6 +38,7 @@ def test_select_only_this_prs_datasets():
     assert drop.select_datasets(ALL, 42) == [
         "ci_pr_42",
         "ci_pr_42_gold",
+        "ci_pr_42_restricted_pii",
         "ci_pr_42_semantic",
         "ci_pr_42_staging",
     ]
@@ -63,6 +65,7 @@ def test_main_deletes_matches_only(capsys):
     assert deleted == [
         "ccl-surendrathota-01.ci_pr_42",
         "ccl-surendrathota-01.ci_pr_42_gold",
+        "ccl-surendrathota-01.ci_pr_42_restricted_pii",
         "ccl-surendrathota-01.ci_pr_42_semantic",
         "ccl-surendrathota-01.ci_pr_42_staging",
     ]

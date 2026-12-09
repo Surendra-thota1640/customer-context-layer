@@ -12,13 +12,35 @@ target-path: target
 log-path: logs
 clean-targets: [target, dbt_packages]
 
+# Salt for hash_pii(). Read from the PII_SALT env var: dbt loads the repo-root .env by itself
+# (find_dotenv from the cwd upward; a value already in the environment wins), CI sets it from
+# the GitHub secret. Never pass it with --vars, which would put it in the process list and logs. The
+# empty default lets parse, compile and the sqlfluff templater run without it;
+# assert_pii_salt() stops run/build/test when it is missing.
+vars:
+  pii_salt: "{{ env_var('PII_SALT', '') }}"
+
+on-run-start:
+  - "{{ assert_pii_salt() }}"
+
 # Custom schemas use dbt's default generate_schema_name: <target dataset>_<schema>.
-# dev/ai base dataset is `ccl`, so models land in ccl_staging, ccl_silver, ccl_gold, ...
-# ci base dataset is ci_pr_<N>, so a PR builds ci_pr_<N>_staging, ci_pr_<N>_gold, ...
-# ccl_bronze is read as a source only. ccl_restricted_pii and ccl_audit are never built by
-# dbt from this project (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
+# dev/ai base dataset is `ccl`, so models land in ccl_staging, ccl_restricted_pii, ccl_gold, ...
+# ci base dataset is ci_pr_<N>, so a PR builds ci_pr_<N>_staging, ci_pr_<N>_restricted_pii, ...
+# Sources: ccl_bronze in dev/ai, the public thelook dataset in ci (models/staging/_sources.yml).
+# ccl_audit is never built by dbt (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
+seed-paths: ["seeds"]
+
+# consent.csv (user_id + flags, no direct identifiers) lands in ccl_staging.
+seeds:
+  customer_context:
+    +schema: staging
+
 models:
   customer_context:
+    # Direct identifiers only. ai-reader and github-ci have no grant on ccl_restricted_pii.
+    restricted_pii:
+      +materialized: table
+      +schema: restricted_pii
     staging:
       +materialized: view
       +schema: staging

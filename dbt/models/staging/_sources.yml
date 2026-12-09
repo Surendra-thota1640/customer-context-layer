@@ -1,8 +1,25 @@
 version: 2
 
 sources:
-  - name: bronze
-    description: Raw landed data. Read-only for dbt; never built by this project.
-    database: ccl-surendrathota-01
-    schema: ccl_bronze
-    tables: []
+  - name: thelook
+    # Every target (dev, ai, ci) reads the public dataset. github-ci cannot read any ccl_*
+    # dataset, so CI builds all layers from here into ci_pr_<N>_*.
+    database: bigquery-public-data
+    schema: thelook_ecommerce
+    description: >
+      TheLook, a fictitious ecommerce clothing retailer published by Google as a BigQuery
+      public dataset (US). The data is synthetic and regenerated daily.
+    tables:
+      - name: users
+        description: >
+          One row per customer. Holds direct identifiers (names, email, street address,
+          postal code, coordinates); only restricted_pii.customers_pii selects them.
+      - name: orders
+        description: One row per order.
+      - name: order_items
+        description: One row per item in an order.
+      - name: products
+        description: Product catalog.
+      - name: events
+        description: >
+          Web events. Holds ip_address, which no model selects.

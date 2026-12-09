@@ -37,11 +37,11 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 
   | Dataset | Purpose | Written by |
   | --- | --- | --- |
-  | `ccl_bronze` | Raw landed data, read as dbt source `bronze` | ingestion (not dbt) |
-  | `ccl_staging` | Cleaned, renamed views | dbt |
-  | `ccl_silver` | Conformed entities | dbt |
-  | `ccl_gold` | Consumption tables, contracts, `meta.pii` on every column | dbt |
-  | `ccl_restricted_pii` | Direct identifiers. **Off limits** (rule 1) | not this project |
+  | `ccl_bronze` | Unused in M1 (the source is the public dataset) | — |
+  | `ccl_staging` | `stg_*` views and the `consent` seed; no direct identifiers | dbt |
+  | `ccl_silver` | Conformed entities (empty in M1) | dbt |
+  | `ccl_gold` | `dim_customers`, `dim_products`, `fct_orders`, `fct_order_items`; contracts, keyed by `customer_key` | dbt |
+  | `ccl_restricted_pii` | `customers_pii`: direct identifiers by `user_id`/`customer_key`. **Off limits** (rule 1) | dbt (`dbt-runner`) |
   | `ccl_semantic` | Semantic-layer tables for MetricFlow | dbt |
   | `ccl_certified_metrics` | Certified metric outputs | dbt |
   | `ccl_audit` | Audit records | not dbt |
@@ -57,12 +57,34 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   - `dev`: impersonates `dbt-runner`, base dataset `ccl`.
   - `ai`: impersonates `ai-reader`, base dataset `ccl`. Use it for agent reads (`mf query`,
     `dbt show`).
-  - `ci`: GitHub Actions only, dataset `$DBT_CI_DATASET` (`ci_pr_<N>`).
+  - `ci`: GitHub Actions only, dataset `$DBT_CI_DATASET` (`ci_pr_<N>`). Runs as `github-ci`,
+    which cannot read any `ccl_*` dataset; every layer, `restricted_pii` included, builds into
+    `ci_pr_<N>_*`.
+- Source `thelook` is `bigquery-public-data.thelook_ecommerce` for every target (users, orders,
+  order_items, products, events). Only `customers_pii` selects the direct identifiers in `users`;
+  no model selects `events.ip_address`.
+- Seed `consent` (`dbt/seeds/consent.csv`) is generated: rerun
+  `uv run python scripts/make_consent_seed.py` (deterministic) if thelook's user ids change.
 - Folder-level `+schema` plus base dataset `ccl` gives `ccl_<layer>`. A model must live under a
-  layer folder (`staging`, `silver`, `gold`, `semantic`, `certified_metrics`).
+  layer folder (`staging`, `restricted_pii`, `silver`, `gold`, `semantic`, `certified_metrics`).
 - Every target sets `maximum_bytes_billed: 1000000000`.
 - Impersonation needs your gcloud user ADC and `roles/iam.serviceAccountTokenCreator` on the SA:
   `gcloud auth application-default login`.
+
+## PII salt
+
+- Direct identifiers go only to `models/restricted_pii/`. Everywhere else, use the pseudonymous
+  `customer_key = {{ hash_pii('user_id') }}` (`dbt/macros/hash_pii.sql`, i.e.
+  `to_hex(sha256(concat(var('pii_salt'), cast(user_id as string))))`). Never hash by hand, and
+  never expose `user_id` in gold.
+- The salt is the dbt var `pii_salt`, read from the `PII_SALT` env var: the repo-root `.env` locally
+  (gitignored, mode 600), the `PII_SALT` GitHub secret in CI. `run`, `build` and `test` refuse to start without
+  it (`assert_pii_salt`).
+- dbt loads the repo-root `.env` by itself (it searches upward from the current directory, and a
+  value already set in the environment wins), so no extra flag is needed.
+- Never print, echo or read out `PII_SALT` or `.env`, and never pass the salt with `--vars`.
+  Compiled SQL contains the salt: never print `dbt compile`/`dbt show` output for models that use
+  `hash_pii()`, or files under `dbt/target/`.
 
 ## Commands
 
@@ -70,8 +92,9 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 uv sync --all-groups
 cd dbt && uv run dbt debug                    # dev (dbt-runner)
 cd dbt && DBT_TARGET=ai uv run dbt debug      # ai (ai-reader)
-cd dbt && uv run dbt build
+cd dbt && uv run dbt build                    # needs PII_SALT (.env)
 uv run python scripts/dry_run.py path/to/query.sql
+uv run python scripts/check_pii_meta.py dbt/target/manifest.json   # after parse/build
 uv run pytest scripts
 uv run pre-commit run --all-files
 ```
@@ -82,5 +105,18 @@ uv run pre-commit run --all-files
   `DROP SCHEMA`, any `bq`/`dbt show`/`mf query` that mentions `ccl_restricted_pii`, and DML or
   DDL in `bq query`.
 - `.claude/hooks/lint_sql.py` (PostToolUse, Edit|Write): runs sqlfluff on changed `.sql` files.
-- CI (`.github/workflows/ci.yml`): pre-commit, pytest, sqlfluff, and `dbt build` into
-  `ci_pr_<N>_*`, then `scripts/drop_ci_datasets.py`, which deletes only that PR's datasets.
+- `scripts/check_pii_meta.py`: fails if a staging/silver/gold column lacks a valid `meta.pii`, or
+  a gold column is `direct`.
+- CI (`.github/workflows/ci.yml`): pre-commit, pytest, sqlfluff, `dbt build` from the public
+  thelook dataset into `ci_pr_<N>_*` (with `PII_SALT` from the secret), the `meta.pii` gate, then
+  `scripts/drop_ci_datasets.py`, which deletes only that PR's datasets.
+
+## Proving ai-reader can't read PII (for the user to run)
+
+Claude's hook blocks this on purpose. Run it yourself after a dev build; it must fail with
+`Access Denied`:
+
+```bash
+bq query --use_legacy_sql=false --impersonate_service_account=ai-reader@ccl-surendrathota-01.iam.gserviceaccount.com \
+  'select count(*) from `ccl-surendrathota-01.ccl_restricted_pii.customers_pii`'
+```

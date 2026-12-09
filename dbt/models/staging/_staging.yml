@@ -1,0 +1,137 @@
+version: 2
+
+# Every column carries config.meta.pii: direct | indirect | none (checked by
+# scripts/check_pii_meta.py). Staging holds no direct identifiers.
+
+models:
+  - name: stg_users
+    description: One row per customer, without direct identifiers.
+    columns:
+      - name: user_id
+        description: thelook users.id. Never exposed in gold; gold uses customer_key.
+        config: {meta: {pii: indirect}}
+        data_tests: [unique, not_null]
+      - name: age
+        config: {meta: {pii: indirect}}
+      - name: gender
+        config: {meta: {pii: indirect}}
+      - name: city
+        config: {meta: {pii: indirect}}
+      - name: state
+        config: {meta: {pii: indirect}}
+      - name: country
+        description: Country, with localized spellings normalized (normalize_country).
+        config: {meta: {pii: none}}
+      - name: traffic_source
+        config: {meta: {pii: none}}
+      - name: created_at
+        description: Signup timestamp.
+        config: {meta: {pii: indirect}}
+
+  - name: stg_orders
+    description: One row per order.
+    columns:
+      - name: order_id
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: user_id
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_users')
+                field: user_id
+      - name: status
+        config: {meta: {pii: none}}
+      - name: created_at
+        config: {meta: {pii: none}}
+      - name: returned_at
+        config: {meta: {pii: none}}
+      - name: shipped_at
+        config: {meta: {pii: none}}
+      - name: delivered_at
+        config: {meta: {pii: none}}
+      - name: num_of_item
+        config: {meta: {pii: none}}
+
+  - name: stg_order_items
+    description: One row per item in an order.
+    columns:
+      - name: order_item_id
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: order_id
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: user_id
+        config: {meta: {pii: indirect}}
+      - name: product_id
+        config: {meta: {pii: none}}
+      - name: inventory_item_id
+        config: {meta: {pii: none}}
+      - name: status
+        config: {meta: {pii: none}}
+      - name: created_at
+        config: {meta: {pii: none}}
+      - name: shipped_at
+        config: {meta: {pii: none}}
+      - name: delivered_at
+        config: {meta: {pii: none}}
+      - name: returned_at
+        config: {meta: {pii: none}}
+      - name: sale_price_usd
+        config: {meta: {pii: none}}
+
+  - name: stg_products
+    description: Product catalog.
+    columns:
+      - name: product_id
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: product_name
+        config: {meta: {pii: none}}
+      - name: brand
+        config: {meta: {pii: none}}
+      - name: category
+        config: {meta: {pii: none}}
+      - name: department
+        config: {meta: {pii: none}}
+      - name: sku
+        config: {meta: {pii: none}}
+      - name: cost_usd
+        config: {meta: {pii: none}}
+      - name: retail_price_usd
+        config: {meta: {pii: none}}
+      - name: distribution_center_id
+        config: {meta: {pii: none}}
+
+  - name: stg_events
+    description: Web events, without ip_address.
+    columns:
+      - name: event_id
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Null for anonymous sessions.
+        config: {meta: {pii: indirect}}
+      - name: session_id
+        config: {meta: {pii: indirect}}
+      - name: sequence_number
+        config: {meta: {pii: none}}
+      - name: event_type
+        config: {meta: {pii: none}}
+      - name: uri
+        config: {meta: {pii: none}}
+      - name: browser
+        config: {meta: {pii: none}}
+      - name: traffic_source
+        config: {meta: {pii: none}}
+      - name: city
+        config: {meta: {pii: indirect}}
+      - name: state
+        config: {meta: {pii: indirect}}
+      - name: postal_code
+        config: {meta: {pii: indirect}}
+      - name: created_at
+        config: {meta: {pii: none}}

@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: customers_pii
+    description: >
+      Direct identifiers per customer. The only model that holds them; it builds into the
+      restricted_pii layer, which ai-reader and github-ci cannot read
+      (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
+    columns:
+      - name: user_id
+        config: {meta: {pii: indirect}}
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: hash_pii('id'). Join key to gold.
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: first_name
+        config: {meta: {pii: direct}}
+      - name: last_name
+        config: {meta: {pii: direct}}
+      - name: email
+        config: {meta: {pii: direct}}
+      - name: street_address
+        config: {meta: {pii: direct}}
+      - name: postal_code
+        config: {meta: {pii: direct}}
+      - name: latitude
+        config: {meta: {pii: direct}}
+      - name: longitude
+        config: {meta: {pii: direct}}

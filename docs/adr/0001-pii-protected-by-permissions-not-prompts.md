@@ -28,17 +28,20 @@ If a credential can read PII, we have to assume that it eventually will.
 PII is protected by **BigQuery IAM on the identity running the query**, not by instructions
 to the agent.
 
-1. **Isolation.** Direct identifiers live only in the `ccl_restricted_pii` dataset. Other
-   datasets (`ccl_staging` through `ccl_certified_metrics`) hold no direct identifiers. Where
-   gold needs a join key or segment, it uses a pseudonymous key or a non-identifying
-   attribute.
+1. **Isolation.** Direct identifiers live only in the `ccl_restricted_pii` dataset
+   (`customers_pii`, the only model that selects them). Other datasets (`ccl_staging` through
+   `ccl_certified_metrics`) hold no direct identifiers: `stg_users` drops names, email,
+   street, postal code and coordinates, and `stg_events` drops `ip_address`. Gold joins on
+   `customer_key` and never exposes `user_id`. The `consent` seed holds only `user_id` and
+   flags.
 2. **Agents run as identities with no PII grant.**
    - `ai-reader`: used by the dbt `ai` target and any agent-facing tool. It reads
      the non-PII layers and has **no role on `ccl_restricted_pii`**.
    - `github-ci`: CI through Workload Identity Federation. It gets `bigquery.jobUser` and
-     `bigquery.user` on the project, `dataViewer` on `ccl_bronze` and ownership of the
-     `ci_pr_*` datasets it creates, and **no grant on `ccl_restricted_pii`**. It also gets no
-     project-level data role, since that would include every dataset.
+     `bigquery.user` on the project and ownership of the `ci_pr_*` datasets it creates, and
+     **no grant on any `ccl_*` dataset**. It also gets no project-level data role, since that
+     would include every dataset. CI reads the public, synthetic thelook dataset and builds
+     every layer, including its own restricted copy, into `ci_pr_<N>_*` (see 6).
    - Access to `ccl_restricted_pii` is granted per dataset to named humans or pipelines
      that need it. Agents never get it.
 3. **Every gold column is classified.** Each column carries `meta.pii`
@@ -52,6 +55,16 @@ to the agent.
 5. **IAM changes are human-only.** Claude may edit IAM scripts (`scripts/setup_wif.sh`) but
    must stop and ask before running any IAM or cloud command (CLAUDE.md rule 6,
    `.claude/settings.json` `ask`/`deny` rules).
+6. **CI builds a throwaway restricted layer.** To test the whole pipeline, CI builds
+   `restricted_pii` too, into `ci_pr_<N>_restricted_pii`, from `bigquery-public-data`. That
+   data is synthetic and public, the dataset is owned by `github-ci`, and it is dropped at the
+   end of every run. No real PII and no `ccl_*` data ever reaches CI.
+7. **Pseudonymous keys are salted.** Non-restricted layers join on `customer_key =
+   hash_pii(id)`, a SHA-256 over a secret salt (`PII_SALT`), so the key can't be reversed by
+   hashing candidate IDs. The salt is in `.env` locally and a GitHub secret in CI, and dbt
+   refuses to run without it. It does appear in compiled SQL (`dbt/target/`, gitignored,
+   including the partial-parse cache) and in BigQuery job query text, which only principals
+   with `bigquery.jobs.listAll` can see. `ai-reader` must never hold that permission.
 
 ## Consequences
 
@@ -62,11 +75,18 @@ to the agent.
   `ccl_restricted_pii`.
 - **Cost:** use cases that need identifiers (for example, an outbound email list) can't be
   served by agents. They need a separate, human-run pipeline with its own grant.
-- **Cost:** granting `github-ci` per dataset means each new source dataset needs an explicit
-  `dataViewer` grant (`READ_DATASETS` in `scripts/setup_wif.sh`).
-- **Cost:** gold models need `meta.pii` on every column, which is extra YAML per model. A CI
-  check to enforce it is planned once the first gold model lands.
+- **Known gap (M1, by design):** the source is the public, synthetic
+  `bigquery-public-data.thelook_ecommerce`, which every Google account can read, `ai-reader`
+  included. So the boundary is proven for `ccl_restricted_pii` itself, but the raw source is
+  not protected. With real customer data, the source must be a private dataset (for example
+  `ccl_bronze`) with no grant to `ai-reader` or `github-ci`.
+- **Enforced in CI:** `scripts/check_pii_meta.py` fails the build if any staging, silver or
+  gold column lacks a valid `meta.pii`, or any gold column is `direct`.
+- **Cost:** rotating `PII_SALT` changes every `customer_key`, so it means a full rebuild and
+  breaks any key stored outside dbt.
+- **Cost:** staging, silver and gold need `meta.pii` on every column, which is extra YAML per
+  model.
 - **Verify periodically:** run `bq show --format=prettyjson ccl-surendrathota-01:ccl_restricted_pii`
   and confirm neither `ai-reader` nor `github-ci` appears in its access list. Also confirm that
   neither holds a project-level BigQuery data role (`dataViewer`, `dataEditor`, `dataOwner`,
-  `admin`).
+  `admin`) or `bigquery.jobs.listAll`, and that `github-ci` is on no `ccl_*` access list.
