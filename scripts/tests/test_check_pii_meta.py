@@ -8,22 +8,35 @@ from pathlib import Path
 
 import pytest
 
-_SPEC = importlib.util.spec_from_file_location("check_pii_meta", Path(__file__).parents[1] / "check_pii_meta.py")
+_SPEC = importlib.util.spec_from_file_location(
+    "check_pii_meta", Path(__file__).parents[1] / "check_pii_meta.py"
+)
 check = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check)
 
 
-def _model(layer: str, name: str, columns: dict, resource_type: str = "model") -> tuple[str, dict]:
+def _model(
+    layer: str, name: str, columns: dict, resource_type: str = "model"
+) -> tuple[str, dict]:
     return (
         f"model.customer_context.{name}",
-        {"resource_type": resource_type, "name": name, "fqn": ["customer_context", layer, name], "columns": columns},
+        {
+            "resource_type": resource_type,
+            "name": name,
+            "fqn": ["customer_context", layer, name],
+            "columns": columns,
+        },
     )
 
 
 def _col(pii=None, where: str = "config") -> dict:
     if pii is None:
         return {"meta": {}, "config": {"meta": {}}}
-    return {"config": {"meta": {"pii": pii}}} if where == "config" else {"meta": {"pii": pii}}
+    return (
+        {"config": {"meta": {"pii": pii}}}
+        if where == "config"
+        else {"meta": {"pii": pii}}
+    )
 
 
 def _manifest(*models) -> dict:
@@ -32,7 +45,11 @@ def _manifest(*models) -> dict:
 
 def test_clean_manifest_passes() -> None:
     m = _manifest(
-        _model("gold", "dim_customers", {"customer_key": _col("indirect"), "country": _col("none", where="meta")}),
+        _model(
+            "gold",
+            "dim_customers",
+            {"customer_key": _col("indirect"), "country": _col("none", where="meta")},
+        ),
         _model("staging", "stg_users", {"user_id": _col("indirect")}),
         _model("restricted_pii", "customers_pii", {"email": _col("direct")}),
     )
@@ -58,12 +75,17 @@ def test_invalid_value_fails() -> None:
 
 
 def test_direct_allowed_outside_gold() -> None:
-    m = _manifest(_model("staging", "m", {"a": _col("direct")}), _model("restricted_pii", "r", {"b": _col(None)}))
+    m = _manifest(
+        _model("staging", "m", {"a": _col("direct")}),
+        _model("restricted_pii", "r", {"b": _col(None)}),
+    )
     assert check.violations(m) == []
 
 
 def test_gold_without_columns_fails() -> None:
-    assert check.violations(_manifest(_model("gold", "g", {}))) == ["gold.g: no columns declared"]
+    assert check.violations(_manifest(_model("gold", "g", {}))) == [
+        "gold.g: no columns declared"
+    ]
 
 
 def test_tests_and_seeds_ignored() -> None:

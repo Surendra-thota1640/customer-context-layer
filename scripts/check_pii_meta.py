@@ -55,9 +55,13 @@ def violations(manifest: dict) -> list[str]:
             if pii is None:
                 problems.append(f"{where}: missing meta.pii")
             elif pii not in VALID:
-                problems.append(f"{where}: meta.pii is {pii!r}, expected one of {sorted(VALID)}")
+                problems.append(
+                    f"{where}: meta.pii is {pii!r}, expected one of {sorted(VALID)}"
+                )
             elif layer == "gold" and pii == "direct":
-                problems.append(f"{where}: meta.pii is 'direct'; direct identifiers belong in restricted_pii")
+                problems.append(
+                    f"{where}: meta.pii is 'direct'; direct identifiers belong in restricted_pii"
+                )
     return sorted(problems)
 
 
@@ -82,7 +86,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         for n in manifest.get("nodes", {}).values()
         if n.get("resource_type") == "model" and _layer(n) in CHECKED_LAYERS
     )
-    print(f"OK: {checked} columns in {', '.join(CHECKED_LAYERS)} have valid meta.pii; no direct in gold")
+    print(
+        f"OK: {checked} columns in {', '.join(CHECKED_LAYERS)} have valid meta.pii; no direct in gold"
+    )
     return 0
 
 

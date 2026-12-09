@@ -10,7 +10,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-_SPEC = importlib.util.spec_from_file_location("make_consent_seed", Path(__file__).parents[1] / "make_consent_seed.py")
+_SPEC = importlib.util.spec_from_file_location(
+    "make_consent_seed", Path(__file__).parents[1] / "make_consent_seed.py"
+)
 seed = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(seed)
 
@@ -32,7 +34,12 @@ def test_same_ids_give_identical_files(tmp_path: Path) -> None:
 def test_columns_and_values(tmp_path: Path) -> None:
     out = _write(tmp_path, list(range(1, 501)), "c")
     rows = list(csv.DictReader(out.open()))
-    assert list(rows[0].keys()) == ["user_id", "email_opt_in", "sms_opt_in", "consent_updated_at"]
+    assert list(rows[0].keys()) == [
+        "user_id",
+        "email_opt_in",
+        "sms_opt_in",
+        "consent_updated_at",
+    ]
     assert [int(r["user_id"]) for r in rows] == list(range(1, 501))
     assert {r["email_opt_in"] for r in rows} == {"true", "false"}
     assert {r["sms_opt_in"] for r in rows} == {"true", "false"}
@@ -44,12 +51,16 @@ def test_columns_and_values(tmp_path: Path) -> None:
 def test_no_ids_fails(tmp_path: Path) -> None:
     ids_file = tmp_path / "empty.txt"
     ids_file.write_text("")
-    assert seed.main(["--ids-file", str(ids_file), "--out", str(tmp_path / "x.csv")]) == 1
+    assert (
+        seed.main(["--ids-file", str(ids_file), "--out", str(tmp_path / "x.csv")]) == 1
+    )
 
 
 def test_fetch_refuses_over_budget() -> None:
     client = MagicMock()
-    client.query.return_value = SimpleNamespace(statement_type="SELECT", total_bytes_processed=2_000_000_000)
+    client.query.return_value = SimpleNamespace(
+        statement_type="SELECT", total_bytes_processed=2_000_000_000
+    )
     with pytest.raises(SystemExit):
         seed.fetch_user_ids(client)
     assert client.query.call_count == 1  # only the dry run

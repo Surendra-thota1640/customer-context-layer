@@ -31,7 +31,9 @@ SMS_OPT_IN_PCT = 25
 PROJECT = "ccl-surendrathota-01"
 LOCATION = "US"
 MAX_BYTES = 1_000_000_000
-IDS_SQL = "select distinct id from `bigquery-public-data.thelook_ecommerce.users` order by id"
+IDS_SQL = (
+    "select distinct id from `bigquery-public-data.thelook_ecommerce.users` order by id"
+)
 
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "dbt" / "seeds" / "consent.csv"
 HEADER = ["user_id", "email_opt_in", "sms_opt_in", "consent_updated_at"]
@@ -45,8 +47,17 @@ def consent_rows(user_ids: Iterable[int]) -> list[list[str]]:
     for user_id in sorted(set(user_ids)):
         email = fake.boolean(chance_of_getting_true=EMAIL_OPT_IN_PCT)
         sms = fake.boolean(chance_of_getting_true=SMS_OPT_IN_PCT)
-        updated = fake.date_time_between(start_date=WINDOW_START, end_date=WINDOW_END, tzinfo=UTC)
-        rows.append([str(user_id), str(email).lower(), str(sms).lower(), updated.strftime("%Y-%m-%d %H:%M:%S")])
+        updated = fake.date_time_between(
+            start_date=WINDOW_START, end_date=WINDOW_END, tzinfo=UTC
+        )
+        rows.append(
+            [
+                str(user_id),
+                str(email).lower(),
+                str(sms).lower(),
+                updated.strftime("%Y-%m-%d %H:%M:%S"),
+            ]
+        )
     return rows
 
 
@@ -63,10 +74,19 @@ def fetch_user_ids(client=None) -> list[int]:
     from google.cloud import bigquery
 
     client = client or bigquery.Client(project=PROJECT, location=LOCATION)
-    dry = client.query(IDS_SQL, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False))
-    if str(dry.statement_type) != "SELECT" or int(dry.total_bytes_processed or 0) > MAX_BYTES:
-        raise SystemExit(f"ERROR: refusing to run: {dry.statement_type}, {dry.total_bytes_processed} bytes")
-    job = client.query(IDS_SQL, job_config=bigquery.QueryJobConfig(maximum_bytes_billed=MAX_BYTES))
+    dry = client.query(
+        IDS_SQL, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False)
+    )
+    if (
+        str(dry.statement_type) != "SELECT"
+        or int(dry.total_bytes_processed or 0) > MAX_BYTES
+    ):
+        raise SystemExit(
+            f"ERROR: refusing to run: {dry.statement_type}, {dry.total_bytes_processed} bytes"
+        )
+    job = client.query(
+        IDS_SQL, job_config=bigquery.QueryJobConfig(maximum_bytes_billed=MAX_BYTES)
+    )
     return [int(row.id) for row in job.result()]
 
 
@@ -76,8 +96,15 @@ def read_ids_file(path: Path) -> list[int]:
 
 def main(argv: Sequence[str] | None = None, client=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--ids-file", type=Path, help="Read user ids from this file instead of BigQuery")
-    p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output CSV (default: %(default)s)")
+    p.add_argument(
+        "--ids-file", type=Path, help="Read user ids from this file instead of BigQuery"
+    )
+    p.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        help="Output CSV (default: %(default)s)",
+    )
     args = p.parse_args(argv)
 
     ids = read_ids_file(args.ids_file) if args.ids_file else fetch_user_ids(client)
