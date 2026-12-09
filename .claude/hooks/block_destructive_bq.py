@@ -7,6 +7,12 @@ Blocks a shell command that:
 - runs `bq`, `dbt show` or `mf query` and mentions ccl_restricted_pii;
 - runs `bq query` with DML or DDL (INSERT, UPDATE, DELETE, MERGE, TRUNCATE, CREATE, ALTER).
 
+The last two checks apply only when some program in the command (split on `&&`, `||`,
+`;`, `|` and newlines) starts with one of those tools, optionally after `uv run`, `env`,
+`time` or VAR=value prefixes. A command that only mentions them, such as a commit message
+or a PR body passed to `git`/`gh`, is not checked. When a query tool does run, the whole
+command is checked, so `echo '<sql>' | bq query`, heredocs and multi-line SQL are covered.
+
 This is defense in depth: IAM is the real control
 (docs/adr/0001-pii-protected-by-permissions-not-prompts.md). Exit code 2 blocks the tool
 call and shows stderr to Claude.
@@ -24,9 +30,15 @@ BLOCKED = [
     (re.compile(r"\bdrop\s+schema\b", re.IGNORECASE), "DROP SCHEMA"),
 ]
 
-_RUNS_QUERY_TOOL = re.compile(r"\bbq\b|\bdbt\s+show\b|\bmf\s+query\b", re.IGNORECASE)
 _RESTRICTED = re.compile(r"ccl_restricted_pii", re.IGNORECASE)
-_BQ_QUERY = re.compile(r"\bbq\b(?:\s+--?[\w-]+(?:=\S+)?)*\s+query\b", re.IGNORECASE)
+_PIPELINE_SPLIT = re.compile(r"&&|\|\||;|\n")
+# Wrappers that may precede the real program in a pipeline stage.
+_PREFIX = re.compile(
+    r"^(?:[\s(]|\w+=\S*\s|env\s|time\s|uvx\s|uv\s+run(?:\s+--?[\w-]+(?:=\S+)?)*\s)*",
+    re.IGNORECASE,
+)
+_QUERY_TOOL = re.compile(r"^(?:bq\b|dbt\s+show\b|mf\s+query\b)", re.IGNORECASE)
+_BQ_QUERY = re.compile(r"^bq\b(?:\s+--?[\w-]+(?:=\S+)?)*\s+query\b", re.IGNORECASE)
 _DML_DDL = re.compile(
     r"\b(insert|update|delete|merge|truncate|create|alter)\b", re.IGNORECASE
 )
@@ -37,9 +49,17 @@ def violation(command: str) -> str | None:
     for pattern, label in BLOCKED:
         if pattern.search(command):
             return f"command contains '{label}'. Destructive BigQuery commands are for the user to run"
-    if _RUNS_QUERY_TOOL.search(command) and _RESTRICTED.search(command):
+    programs = [
+        _PREFIX.sub("", stage, count=1)
+        for segment in _PIPELINE_SPLIT.split(command)
+        for stage in segment.split("|")
+    ]
+    # The split is only used to find which programs run. Once one is a query tool, the
+    # whole command is checked: SQL in a multi-line quoted argument, a heredoc or an
+    # earlier pipeline stage would otherwise land in a different segment.
+    if any(_QUERY_TOOL.match(p) for p in programs) and _RESTRICTED.search(command):
         return "command touches ccl_restricted_pii, which CLAUDE.md forbids querying"
-    if _BQ_QUERY.search(command):
+    if any(_BQ_QUERY.match(p) for p in programs):
         match = _DML_DDL.search(command)
         if match:
             return f"bq query contains '{match.group(1).upper()}'. CLAUDE.md forbids DML and DDL outside dbt models"

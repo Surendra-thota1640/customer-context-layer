@@ -36,6 +36,16 @@ _SPEC.loader.exec_module(hook)
         "bq query 'TRUNCATE TABLE ccl_gold.x'",
         "bq query 'CREATE TABLE ccl_gold.y AS SELECT 1'",
         "bq query 'ALTER TABLE ccl_gold.x ADD COLUMN b INT64'",
+        # Wrappers before the tool.
+        "cd dbt && uv run dbt show --inline 'select * from ccl_restricted_pii.c'",
+        "cd dbt && DBT_TARGET=ai uv run mf query --metrics x --where 'ccl_restricted_pii'",
+        "(bq query 'select 1 from ccl_restricted_pii.c')",
+        # SQL that a naive split would separate from the tool.
+        "bq query --use_legacy_sql=false '\nselect email\nfrom ccl_restricted_pii.customers'",
+        "bq query --use_legacy_sql=false <<'SQL'\nselect *\nfrom ccl_restricted_pii.c\nSQL",
+        'echo "select *\nfrom ccl_restricted_pii.c" | bq query',
+        "bq query 'select 1; delete from ccl_gold.x where true'",
+        "bq query <<'SQL'\nupdate ccl_gold.x\nset a = 1 where true\nSQL",
     ],
 )
 def test_blocks(command: str) -> None:
@@ -51,6 +61,11 @@ def test_blocks(command: str) -> None:
         "cd dbt && uv run dbt build",
         "git commit -m 'update readme; document ccl_restricted_pii rule'",
         "grep -rn ccl_restricted_pii CLAUDE.md",
+        # Prose that mentions the tools and the dataset, passed to gh/git.
+        "gh pr create --title t --body-file - <<'EOF'\n- blocks `bq query` on ccl_restricted_pii"
+        " and DML (update, delete)\n- `dbt show` and `mf query` too\nEOF",
+        "git commit -q -F - <<'EOF'\nhooks: block bq query on ccl_restricted_pii\nEOF",
+        "gh pr comment 1 --body 'run bq query; never on ccl_restricted_pii'",
     ],
 )
 def test_allows(command: str) -> None:
