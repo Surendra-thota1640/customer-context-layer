@@ -1,0 +1,39 @@
+name: customer_context
+version: "0.1.0"
+config-version: 2
+
+profile: customer_context
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+packages-install-path: dbt_packages
+target-path: target
+log-path: logs
+clean-targets: [target, dbt_packages]
+
+# Custom schemas use dbt's default generate_schema_name: <target dataset>_<schema>.
+# dev/ai base dataset is `ccl`, so models land in ccl_staging, ccl_silver, ccl_gold, ...
+# ci base dataset is ci_pr_<N>, so a PR builds ci_pr_<N>_staging, ci_pr_<N>_gold, ...
+# ccl_bronze is read as a source only. ccl_restricted_pii and ccl_audit are never built by
+# dbt from this project (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
+models:
+  customer_context:
+    staging:
+      +materialized: view
+      +schema: staging
+    silver:
+      +materialized: table
+      +schema: silver
+    gold:
+      +materialized: table
+      +schema: gold
+      # Every gold column must also carry meta.pii (CLAUDE.md).
+      +contract:
+        enforced: true
+    semantic:
+      +materialized: table
+      +schema: semantic
+    certified_metrics:
+      +materialized: table
+      +schema: certified_metrics

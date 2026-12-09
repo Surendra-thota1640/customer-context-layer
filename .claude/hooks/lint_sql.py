@@ -4,7 +4,8 @@
 Files under dbt/ are linted with the repo's .sqlfluff (dbt templater, BigQuery dialect).
 Other .sql files are linted with the raw templater, since the dbt templater can only
 render files inside the dbt project. Compiled output under dbt/target/ is skipped.
-Exit code 2 shows the lint report to Claude so it fixes the file. See docs/claude-setup.md.
+Exit code 2 shows the lint report to Claude so it fixes the file. Registered in
+.claude/settings.json.
 """
 
 from __future__ import annotations
@@ -25,20 +26,26 @@ def main() -> int:
     if not file_path.endswith(".sql"):
         return 0
 
-    project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()
+    project_dir = Path(
+        os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or "."
+    ).resolve()
     path = Path(file_path).resolve()
     if not path.is_file():
         return 0
 
     dbt_dir = project_dir / "dbt"
-    if path.is_relative_to(dbt_dir / "target") or path.is_relative_to(dbt_dir / "dbt_packages"):
+    if path.is_relative_to(dbt_dir / "target") or path.is_relative_to(
+        dbt_dir / "dbt_packages"
+    ):
         return 0
 
     cmd = ["uv", "run", "--quiet", "sqlfluff", "lint", str(path)]
     if not path.is_relative_to(dbt_dir):
         cmd += ["--templater", "raw", "--dialect", "bigquery"]
 
-    result = subprocess.run(cmd, cwd=project_dir, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        cmd, cwd=project_dir, capture_output=True, text=True, check=False
+    )
     if result.returncode == 0:
         return 0
 

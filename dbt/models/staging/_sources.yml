@@ -1,0 +1,8 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: Raw landed data. Read-only for dbt; never built by this project.
+    database: ccl-surendrathota-01
+    schema: ccl_bronze
+    tables: []

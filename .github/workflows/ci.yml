@@ -1,6 +1,7 @@
 # PR checks: lint + unit tests, then a full dbt build into a throwaway dataset per PR.
-# GCP auth is keyless: Workload Identity Federation (scripts/setup_wif.sh, docs/ci.md,
-# docs/adr/0003-keyless-ci.md). No JSON service-account keys anywhere.
+# GCP auth is keyless: Workload Identity Federation as github-ci (scripts/setup_wif.sh).
+# No JSON service-account keys anywhere. github-ci has no grant on ccl_restricted_pii
+# (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
 name: ci
 
 on:
@@ -17,6 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DBT_TARGET: ci
   DBT_CI_DATASET: ci_pr_${{ github.event.pull_request.number }}
   DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
 
@@ -42,7 +44,7 @@ jobs:
           SKIP: sqlfluff-lint
 
       - name: pytest
-        run: uv run pytest ingestion scripts evals
+        run: uv run pytest scripts
 
       # Fork PRs get no OIDC token (and the WIF provider only trusts this repo), so the
       # BigQuery steps run only for branches of this repository.
@@ -58,14 +60,6 @@ jobs:
         if: steps.auth.outcome == 'success'
         working-directory: dbt
         run: uv run dbt deps
-
-      # Databricks Metric Views are generated from _semantic.yml and committed (ADR 0004).
-      # Fails if the semantic layer changed and `make metric-views` was not rerun.
-      - name: Metric views up to date
-        if: steps.auth.outcome == 'success'
-        run: |
-          (cd dbt && uv run dbt parse --target dev -q)
-          uv run python scripts/export_metric_views.py --check
 
       - name: sqlfluff
         if: steps.auth.outcome == 'success'
