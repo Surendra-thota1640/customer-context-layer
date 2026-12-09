@@ -2,25 +2,33 @@
 # Set up GitHub Actions -> GCP auth with Workload Identity Federation (no SA keys).
 #
 # Creates, if missing (safe to re-run; never deletes anything):
-#   - service account github-ci with roles/bigquery.dataEditor + roles/bigquery.jobUser
+#   - service account github-ci with project-level roles/bigquery.jobUser + roles/bigquery.user
+#     (run jobs, create the per-PR ci_pr_<N>* datasets, which it then owns) and
+#     roles/bigquery.dataViewer on ccl_bronze only (dbt sources). No project-level data role:
+#     github-ci must not be able to read ccl_restricted_pii
+#     (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
 #   - WIF pool "github" + OIDC provider "github-actions" that only accepts tokens from
-#     the GitHub repo Surendra-thota1640/thelook-claude-analytics
+#     the GitHub repo Surendra-thota1640/customer-context-layer
 #   - roles/iam.workloadIdentityUser on the SA for that repo only
 # Then prints the values to store as GitHub secrets (WIF_PROVIDER, WIF_SERVICE_ACCOUNT).
 #
-# Usage: scripts/setup_wif.sh          (needs gcloud logged in as a project owner/IAM admin)
+# Usage: scripts/setup_wif.sh          (needs gcloud + bq logged in as a project owner/IAM admin)
+#
+# Changes IAM: a human runs this, never Claude (CLAUDE.md).
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-intricate-ward-516615-q8}"
+PROJECT_ID="${PROJECT_ID:-ccl-surendrathota-01}"
 SA_NAME="${SA_NAME:-github-ci}"
 POOL_ID="${POOL_ID:-github}"
 PROVIDER_ID="${PROVIDER_ID:-github-actions}"
-GITHUB_REPO="Surendra-thota1640/thelook-claude-analytics"
+GITHUB_REPO="Surendra-thota1640/customer-context-layer"
 # Immutable GitHub IDs (api.github.com/repos/<repo>): pinning them stops a different repo
 # that later takes the same owner/name from matching.
-GITHUB_REPO_ID="1482594152"
+GITHUB_REPO_ID="1490359266"
 GITHUB_OWNER_ID="58666159"
-SA_ROLES=(roles/bigquery.dataEditor roles/bigquery.jobUser)
+SA_ROLES=(roles/bigquery.jobUser roles/bigquery.user)
+# Datasets github-ci may read (dbt sources). Never add ccl_restricted_pii here.
+READ_DATASETS=(ccl_bronze)
 APIS=(iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com)
 
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -38,6 +46,7 @@ retry() {
 }
 
 command -v gcloud >/dev/null || { echo "gcloud not found" >&2; exit 1; }
+command -v bq >/dev/null || { echo "bq not found" >&2; exit 1; }
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 log "Project ${PROJECT_ID} (${PROJECT_NUMBER}) as $(gcloud config get-value account 2>/dev/null)"
 
@@ -58,6 +67,14 @@ for role in "${SA_ROLES[@]}"; do
   log "Granting ${role} on ${PROJECT_ID} to ${SA_EMAIL}"
   retry gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member "serviceAccount:${SA_EMAIL}" --role "$role" --condition None --quiet >/dev/null
+done
+
+for dataset in "${READ_DATASETS[@]}"; do
+  [[ "$dataset" == *restricted_pii* ]] && { echo "refusing to grant on ${dataset}" >&2; exit 1; }
+  log "Granting roles/bigquery.dataViewer on ${PROJECT_ID}:${dataset} to ${SA_EMAIL}"
+  retry bq add-iam-policy-binding --project_id "$PROJECT_ID" \
+    --member "serviceAccount:${SA_EMAIL}" --role roles/bigquery.dataViewer \
+    "${PROJECT_ID}:${dataset}" >/dev/null
 done
 
 # --- Workload Identity pool + provider ------------------------------------------------
@@ -109,7 +126,7 @@ Done. Add these as GitHub Actions secrets in ${GITHUB_REPO}
 
 Use them with google-github-actions/auth (the job needs "permissions: id-token: write"):
 
-  - uses: google-github-actions/auth@v2
+  - uses: google-github-actions/auth@v3
     with:
       workload_identity_provider: \${{ secrets.WIF_PROVIDER }}
       service_account: \${{ secrets.WIF_SERVICE_ACCOUNT }}

@@ -1,0 +1,40 @@
+customer_context:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    # Local development. Your gcloud user credentials impersonate dbt-runner, so dbt only
+    # has the permissions granted to that service account.
+    dev:
+      type: bigquery
+      method: oauth
+      impersonate_service_account: dbt-runner@ccl-surendrathota-01.iam.gserviceaccount.com
+      project: ccl-surendrathota-01
+      dataset: ccl
+      location: US
+      maximum_bytes_billed: 1000000000
+      threads: 4
+
+    # Agent-facing reads (MetricFlow, dbt show). ai-reader has no grant on
+    # ccl_restricted_pii (docs/adr/0001-pii-protected-by-permissions-not-prompts.md).
+    ai:
+      type: bigquery
+      method: oauth
+      impersonate_service_account: ai-reader@ccl-surendrathota-01.iam.gserviceaccount.com
+      project: ccl-surendrathota-01
+      dataset: ccl
+      location: US
+      maximum_bytes_billed: 1000000000
+      threads: 4
+
+    # GitHub Actions PR builds (.github/workflows/ci.yml): one throwaway dataset per PR,
+    # e.g. ci_pr_42 (dbt adds the layer suffix: ci_pr_42_staging, ci_pr_42_gold, ...).
+    # Auth is the ADC that google-github-actions/auth sets up via Workload Identity
+    # Federation as github-ci; no keys. DBT_CI_DATASET has no default on purpose.
+    ci:
+      type: bigquery
+      method: oauth
+      project: ccl-surendrathota-01
+      dataset: "{{ env_var('DBT_CI_DATASET') }}"
+      location: US
+      maximum_bytes_billed: 1000000000
+      threads: 4
+      job_execution_timeout_seconds: 900
