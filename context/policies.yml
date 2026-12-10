@@ -54,14 +54,22 @@ min_group_size:
     new_customers: new_customers
     returning_customers: returning_customers
     repeat_purchase_rate: ordering_customers
-    retention_rate_m1: cohort_customers
-    retention_rate_m3: cohort_customers
-    retention_rate_m6: cohort_customers
+    retention_rate_m1: retention_cohort_size_m1
+    retention_rate_m3: retention_cohort_size_m3
+    retention_rate_m6: retention_cohort_size_m6
     purchase_frequency: active_customers
     avg_days_between_orders: returning_customers
     historical_clv_sek: ordering_customers
     at_risk_customers: at_risk_customers
     reachable_customers: reachable_customers
+    # Building blocks (uncertified), for query_metric in the MCP server.
+    valid_orders: active_customers
+    ordering_customers: ordering_customers
+    repeat_customers: repeat_customers
+    cohort_customers: cohort_customers
+    retention_cohort_size_m1: retention_cohort_size_m1
+    retention_cohort_size_m3: retention_cohort_size_m3
+    retention_cohort_size_m6: retention_cohort_size_m6
 
 consent:
   rule: >

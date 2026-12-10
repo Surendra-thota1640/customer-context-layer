@@ -864,6 +864,54 @@
       "type": "ratio"
     },
     {
+      "certified": false,
+      "description": "Customers in cohorts whose month 1 has fully ended by as_of_date: the exact denominator of retention_rate_m1. Used as its minimum-group-size companion count.",
+      "filters": [
+        "{{ Dimension('customer_month__months_since_first_order') }} = 0\nand {{ Dimension('customer_month__complete_months_observed') }} >= 1"
+      ],
+      "label": "Month-1 retention denominator",
+      "name": "retention_cohort_size_m1",
+      "owner": "analytics-engineering",
+      "semantic_model": "customer_months",
+      "steward": "analytics-engineering",
+      "synonyms": [
+        "month 1 cohort size"
+      ],
+      "type": "simple"
+    },
+    {
+      "certified": false,
+      "description": "Customers in cohorts whose month 3 has fully ended by as_of_date: the exact denominator of retention_rate_m3. Used as its minimum-group-size companion count.",
+      "filters": [
+        "{{ Dimension('customer_month__months_since_first_order') }} = 0\nand {{ Dimension('customer_month__complete_months_observed') }} >= 3"
+      ],
+      "label": "Month-3 retention denominator",
+      "name": "retention_cohort_size_m3",
+      "owner": "analytics-engineering",
+      "semantic_model": "customer_months",
+      "steward": "analytics-engineering",
+      "synonyms": [
+        "month 3 cohort size"
+      ],
+      "type": "simple"
+    },
+    {
+      "certified": false,
+      "description": "Customers in cohorts whose month 6 has fully ended by as_of_date: the exact denominator of retention_rate_m6. Used as its minimum-group-size companion count.",
+      "filters": [
+        "{{ Dimension('customer_month__months_since_first_order') }} = 0\nand {{ Dimension('customer_month__complete_months_observed') }} >= 6"
+      ],
+      "label": "Month-6 retention denominator",
+      "name": "retention_cohort_size_m6",
+      "owner": "analytics-engineering",
+      "semantic_model": "customer_months",
+      "steward": "analytics-engineering",
+      "synonyms": [
+        "month 6 cohort size"
+      ],
+      "type": "simple"
+    },
+    {
       "certified": true,
       "denominator": {
         "alias": "cohort_size_m1",
@@ -1345,15 +1393,22 @@
         "active_customers": "active_customers",
         "at_risk_customers": "at_risk_customers",
         "avg_days_between_orders": "returning_customers",
+        "cohort_customers": "cohort_customers",
         "historical_clv_sek": "ordering_customers",
         "new_customers": "new_customers",
+        "ordering_customers": "ordering_customers",
         "purchase_frequency": "active_customers",
         "reachable_customers": "reachable_customers",
+        "repeat_customers": "repeat_customers",
         "repeat_purchase_rate": "ordering_customers",
-        "retention_rate_m1": "cohort_customers",
-        "retention_rate_m3": "cohort_customers",
-        "retention_rate_m6": "cohort_customers",
-        "returning_customers": "returning_customers"
+        "retention_cohort_size_m1": "retention_cohort_size_m1",
+        "retention_cohort_size_m3": "retention_cohort_size_m3",
+        "retention_cohort_size_m6": "retention_cohort_size_m6",
+        "retention_rate_m1": "retention_cohort_size_m1",
+        "retention_rate_m3": "retention_cohort_size_m3",
+        "retention_rate_m6": "retention_cohort_size_m6",
+        "returning_customers": "returning_customers",
+        "valid_orders": "active_customers"
       },
       "how_to_check": "For count metrics the value itself is the group size. For rates and averages, query the companion count metric with the same group_by and where, and suppress rows where it is below the threshold.\n",
       "rule": "Do not show any group (row of a grouped answer) that represents fewer than 10 customers. Replace its value with \"suppressed (fewer than 10 customers)\" and say so. Do not show a total that lets the suppressed value be worked out by subtraction.\n",
@@ -1511,14 +1566,20 @@
     "marketable audience": "metric:reachable_customers",
     "marketable customers": "metric:reachable_customers",
     "marketing channel": "dimension:customer__traffic_source",
+    "month 1 cohort size": "metric:retention_cohort_size_m1",
+    "month 3 cohort size": "metric:retention_cohort_size_m3",
+    "month 6 cohort size": "metric:retention_cohort_size_m6",
     "month one retention": "metric:retention_rate_m1",
     "month six retention": "metric:retention_rate_m6",
     "month three retention": "metric:retention_rate_m3",
     "month-1 retention": "metric:retention_rate_m1",
+    "month-1 retention denominator": "metric:retention_cohort_size_m1",
     "month-1 retention rate": "metric:retention_rate_m1",
     "month-3 retention": "metric:retention_rate_m3",
+    "month-3 retention denominator": "metric:retention_cohort_size_m3",
     "month-3 retention rate": "metric:retention_rate_m3",
     "month-6 retention": "metric:retention_rate_m6",
+    "month-6 retention denominator": "metric:retention_cohort_size_m6",
     "month-6 retention rate": "metric:retention_rate_m6",
     "nation": "dimension:customer__country",
     "net profit": "not_a_metric:profit",
@@ -1564,6 +1625,9 @@
     "republic of korea": "dimension_value:customer__country=South Korea",
     "repurchase cycle": "metric:avg_days_between_orders",
     "repurchase rate": "metric:repeat_purchase_rate",
+    "retention cohort size m1": "metric:retention_cohort_size_m1",
+    "retention cohort size m3": "metric:retention_cohort_size_m3",
+    "retention cohort size m6": "metric:retention_cohort_size_m6",
     "retention rate m1": "metric:retention_rate_m1",
     "retention rate m3": "metric:retention_rate_m3",
     "retention rate m6": "metric:retention_rate_m6",
@@ -1832,10 +1896,10 @@
       "id": "retention-by-cohort-and-channel",
       "metrics": [
         "retention_rate_m1",
-        "cohort_customers"
+        "retention_cohort_size_m1"
       ],
-      "mf_command": "mf query --metrics retention_rate_m1,cohort_customers --group-by customer__traffic_source --start-time 2025-01-01 --end-time 2025-12-31",
-      "notes": "cohort_customers (distinct customers in the cohorts) is the companion count for the minimum group size. Don't add a where on months_since_first_order: it would also filter the retention numerator.\n",
+      "mf_command": "mf query --metrics retention_rate_m1,retention_cohort_size_m1 --group-by customer__traffic_source --start-time 2025-01-01 --end-time 2025-12-31",
+      "notes": "retention_cohort_size_m1 is the exact retention denominator, the companion count for the minimum group size. Don't add a where on months_since_first_order: it would also filter the retention numerator.\n",
       "question": "Does month-1 retention differ by acquisition channel for 2025 cohorts?",
       "start_time": "2025-01-01"
     }
