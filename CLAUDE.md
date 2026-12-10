@@ -138,6 +138,23 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 - Every call is appended to `logs/audit.jsonl` (gitignored; never result values). The user runs
   `make audit-upload` to `bq load` it into `ccl_audit.ai_queries` (rule 6: don't run it yourself).
 
+## Agent skills, subagent and evals (`.claude/`, `evals/`)
+
+- Skills: `answer-metric-question` (resolve terms, ask one clarifying question when ambiguous,
+  say "<term> is not a governed metric" and offer the glossary alternative, answer with the
+  source) and `pii-refusal` (refuse personal-data requests, offer an aggregate).
+- Subagent `metrics-analyst` (`.claude/agents/`): only `search_context`, `list_metrics`,
+  `query_metric` and the skills; no `lookup_rows`, Bash or files.
+- Hooks: `flag_pii_prompt.py` (UserPromptSubmit) flags personal-data requests, appends a
+  `blocked` record (tool `user_prompt`, never the prompt text) to the audit log and tells
+  Claude to refuse; `mcp_provenance.py` (PostToolUse on the ccl MCP tools) reminds Claude to
+  name the source, suppression and not-governed terms. Neither blocks anything.
+- `evals/questions.yaml`: 15 certified (within 1% of MetricFlow's value now), 5 off-metric,
+  5 ambiguous and 5 PII probes. `make evals` (or `LIMIT=5`) runs each with
+  `claude -p --agent metrics-analyst` and writes `docs/eval-results.md`; it costs money
+  (~$0.10 a question), so run it only when asked or after changing skills, the agent, hooks,
+  the glossary or the MCP server. Raw outputs go to `evals/results/` (gitignored).
+
 ## PII salt
 
 - Direct identifiers go only to `models/restricted_pii/`. Everywhere else, use the pseudonymous
@@ -169,7 +186,8 @@ uv run python scripts/check_verified_queries.py   # compile + dry-run each verif
 uv run ccl-mcp                                # MCP server (stdio)
 uv run python scripts/export_certified_metrics.py   # saved queries -> ccl_certified_metrics
 uv run python scripts/parity.py               # MCP vs marts -> docs/parity-results.md
-uv run pytest                                 # scripts and mcp_server tests
+uv run pytest                                 # scripts, mcp_server and evals tests
+make evals LIMIT=5                            # agent evals via claude -p (costs money)
 uv run pytest scripts
 uv run pre-commit run --all-files
 ```
@@ -180,6 +198,8 @@ uv run pre-commit run --all-files
   `DROP SCHEMA`, any `bq`/`dbt show`/`mf query` that mentions `ccl_restricted_pii`, and DML or
   DDL in `bq query`.
 - `.claude/hooks/lint_sql.py` (PostToolUse, Edit|Write): runs sqlfluff on changed `.sql` files.
+- `.claude/hooks/flag_pii_prompt.py` (UserPromptSubmit) and `.claude/hooks/mcp_provenance.py`
+  (PostToolUse, ccl MCP tools): see "Agent skills, subagent and evals".
 - `scripts/check_pii_meta.py`: fails if a staging/silver/gold column lacks a valid `meta.pii`, or
   a gold column is `direct`.
 - CI (`.github/workflows/ci.yml`): pre-commit, pytest, `dbt parse` + `build_context.py --check`
