@@ -19,6 +19,12 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "ccl-mcp",
+    "customer-context-layer",
+]
+
 [[package]]
 name = "agate"
 version = "1.9.1"
@@ -145,6 +151,27 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/62/e2/9f32db16441875afaa2a8a27d9734c2c8421f259163d7d814528160fa6c8/caio-0.12.10-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:8d1071f8cb5d23c8aeccffe36c50a17d32257cddbf913b7e9b6fb524ba42d7a8", size = 185740, upload-time = "2026-10-22T21:35:02.059Z" },
     { url = "https://files.pythonhosted.org/packages/0d/7d/17836b477a1e57a648b90f16a27ebd367d686a02e5b2a4e72b53ae5ad7fe/caio-0.12.10-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:2a54ddadb7db4eab50bfc8b34f36fcf6763e9007f86b92f7cd03f07b542e891e", size = 183396, upload-time = "2026-10-22T21:35:03.492Z" },
     { url = "https://files.pythonhosted.org/packages/5c/c3/1c44005ec4d4c3f7c51b707308efe7836ee16c466f4ff2e2a6f2089eceee/caio-0.12.10-py3-none-any.whl", hash = "sha256:b34a5483b987d207348ebbf86921bc42f08abcde833b91e0caa8760c7daa2f03", size = 26166, upload-time = "2026-10-22T21:35:04.842Z" },
+]
+
+[[package]]
+name = "ccl-mcp"
+version = "0.1.0"
+source = { editable = "mcp_server" }
+dependencies = [
+    { name = "dbt-metricflow", extra = ["dbt-bigquery"] },
+    { name = "fastmcp" },
+    { name = "google-auth" },
+    { name = "google-cloud-bigquery" },
+    { name = "sqlglot" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dbt-metricflow", extras = ["dbt-bigquery"], specifier = ">=0.16,<0.17" },
+    { name = "fastmcp", specifier = ">=4.2.8" },
+    { name = "google-auth", specifier = ">=2.40" },
+    { name = "google-cloud-bigquery", specifier = ">=3.47.1" },
+    { name = "sqlglot", specifier = ">=30" },
 ]
 
 [[package]]
@@ -517,6 +544,7 @@ name = "customer-context-layer"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "ccl-mcp" },
     { name = "dbt-bigquery" },
     { name = "dbt-metricflow", extra = ["dbt-bigquery"] },
     { name = "faker" },
@@ -536,6 +564,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ccl-mcp", editable = "mcp_server" },
     { name = "dbt-bigquery", specifier = ">=1.12.5" },
     { name = "dbt-metricflow", extras = ["dbt-bigquery"], specifier = ">=0.16,<0.17" },
     { name = "faker", specifier = ">=40.69.0" },
