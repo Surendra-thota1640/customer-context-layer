@@ -20,7 +20,9 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
    matching `maximum_bytes_billed` in `dbt/profiles.yml`.
 4. **Metrics come only from MetricFlow.** Answer metric questions with `mf query` against the
    semantic layer. Don't hand-write aggregate SQL to compute a metric. If a metric is missing,
-   propose adding it to the semantic layer instead.
+   propose adding it to the semantic layer instead. The one exception is `scripts/kpi_checks.py`,
+   whose hand-written gold SQL exists only to reconcile MetricFlow; never use it to answer a
+   question.
 5. **Every gold column needs `meta.pii`.** Each column of each model in `dbt/models/gold/` must
    declare `meta: {pii: none | indirect | direct}` in its YAML. Gold models also have
    enforced contracts, so every column is declared with a `data_type`.
@@ -40,9 +42,9 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   | `ccl_bronze` | Unused in M1 (the source is the public dataset) | — |
   | `ccl_staging` | `stg_*` views and the `consent` seed; no direct identifiers | dbt |
   | `ccl_silver` | Conformed entities (empty in M1) | dbt |
-  | `ccl_gold` | `dim_customers`, `dim_products`, `fct_orders`, `fct_order_items`; contracts, keyed by `customer_key` | dbt |
+  | `ccl_gold` | `dim_customers` (with lifecycle and RFM fields), `dim_products`, `fct_orders`, `fct_order_items`, `fct_customer_cohort_months`; contracts, keyed by `customer_key` | dbt |
   | `ccl_restricted_pii` | `customers_pii`: direct identifiers by `user_id`/`customer_key`. **Off limits** (rule 1) | dbt (`dbt-runner`) |
-  | `ccl_semantic` | Semantic-layer tables for MetricFlow | dbt |
+  | `ccl_semantic` | `metricflow_time_spine` (semantic models and metrics are YAML over gold) | dbt |
   | `ccl_certified_metrics` | Certified metric outputs | dbt |
   | `ccl_audit` | Audit records | not dbt |
 
@@ -68,8 +70,24 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 - Folder-level `+schema` plus base dataset `ccl` gives `ccl_<layer>`. A model must live under a
   layer folder (`staging`, `restricted_pii`, `silver`, `gold`, `semantic`, `certified_metrics`).
 - Every target sets `maximum_bytes_billed: 1000000000`.
+- Shared business rules in gold: a valid order is any order not `Cancelled` (returned orders count);
+  net revenue excludes `Cancelled` and `Returned` items; SEK amounts use the single USDSEK planning
+  rate in seed `fx_rates` (owned by finance). Lifecycle fields are computed as of the var
+  `as_of_date` (empty = build day, UTC); gold drops orders after it.
 - Impersonation needs your gcloud user ADC and `roles/iam.serviceAccountTokenCreator` on the SA:
   `gcloud auth application-default login`.
+
+## Semantic layer and metrics
+
+- Semantic models: `dbt/models/semantic/_semantic_models.yml` (v1 spec: `semantic_models` and
+  `measures`). Metrics: `dbt/models/semantic/metrics/<owner>.yml`, one file per owner (growth,
+  finance, crm) so `.github/CODEOWNERS` routes changes to the owner. Ratio inputs live in
+  `_building_blocks.yml` (`certified: false`).
+- Every metric has a `label`, a description with caveats, and `config.meta` with `certified`,
+  `owner`, `steward: analytics-engineering` and `synonyms`. Prefer certified metrics.
+- Every certified metric must have a check in `scripts/kpi_checks.py` (pytest enforces this). It
+  compares hand-written gold SQL with MetricFlow's SQL for Jan–Jun 2025 as `ai-reader`, after
+  dry-running both.
 
 ## PII salt
 
@@ -95,6 +113,8 @@ cd dbt && DBT_TARGET=ai uv run dbt debug      # ai (ai-reader)
 cd dbt && uv run dbt build                    # needs PII_SALT (.env)
 uv run python scripts/dry_run.py path/to/query.sql
 uv run python scripts/check_pii_meta.py dbt/target/manifest.json   # after parse/build
+cd dbt && uv run mf validate-configs          # semantic layer
+uv run python scripts/kpi_checks.py           # gold SQL vs MetricFlow, as ai-reader
 uv run pytest scripts
 uv run pre-commit run --all-files
 ```

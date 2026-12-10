@@ -1,0 +1,43 @@
+## What and why
+
+<!-- What changes, and the problem or request behind it. Link the issue if there is one. -->
+
+## Type of change
+
+- [ ] Metric definition (anything under `dbt/models/semantic/metrics/`, or a semantic model, gold column or seed a metric reads)
+- [ ] New metric
+- [ ] Gold model or contract
+- [ ] Tooling, CI or docs only
+
+## Metric definition change checklist
+
+Skip this section only if no metric's value or meaning can change.
+
+**Metrics affected:** <!-- e.g. retention_rate_m1, historical_clv_sek -->
+
+- [ ] **Owner sign-off.** The owner in `config.meta.owner` (growth, finance or crm) has approved, through the CODEOWNERS review request or a linked comment.
+- [ ] **Description and caveats updated.** The `description` says what is counted, how it is bucketed by `metric_time`, and every known caveat. Agents read it.
+- [ ] **Label and synonyms.** The `label` is still accurate, and the `synonyms` cover the words people use for it without clashing with another metric.
+- [ ] **Certification.** `certified` is still true only if the definition is final and reconciled. A metric whose meaning changed is reviewed again before it stays certified.
+- [ ] **Reconciliation.** `uv run python scripts/kpi_checks.py` passes, and `CHECKS` in `scripts/kpi_checks.py` is updated to the new definition, written independently of the semantic model.
+- [ ] **Before and after values.** Paste the metric for the check window (Jan–Jun 2025) from before and after the change, and explain any difference:
+
+  | Metric | Period | Before | After | Why |
+  | --- | --- | --- | --- | --- |
+  |  |  |  |  |  |
+
+- [ ] **Downstream impact.** Dashboards, saved queries, agent prompts or docs that use the metric are listed or updated. Say whether historical values move.
+- [ ] **Shared rules.** Any change to a shared rule (valid order = not Cancelled, net revenue excludes Cancelled and Returned items, the USDSEK rate, `as_of_date`) is called out here, since it affects several owners' metrics.
+
+## Data and PII
+
+- [ ] New or changed columns in staging, silver or gold declare `meta.pii`, and gold columns have a `data_type` (`scripts/check_pii_meta.py` passes).
+- [ ] Nothing new reads `ccl_restricted_pii` or exposes `user_id` outside it.
+- [ ] Every query was dry-run (`scripts/dry_run.py`) and stays under 1 GB.
+
+## Checks
+
+- [ ] `uv run pre-commit run --all-files`
+- [ ] `uv run pytest scripts`
+- [ ] `cd dbt && uv run dbt build` (dev) passes
+- [ ] `cd dbt && uv run mf validate-configs`
