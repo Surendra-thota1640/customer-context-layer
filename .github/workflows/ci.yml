@@ -80,6 +80,13 @@ jobs:
         if: steps.auth.outcome == 'success'
         run: uv run python scripts/check_pii_meta.py dbt/target/manifest.json
 
+      # Every certified metric: hand-written SQL on ci_pr_<N>_gold vs the SQL MetricFlow
+      # generates (ci target), Jan-Jun 2025. Both are dry-run first (1 GB budget). Counts
+      # exact, ratios 0.0001, amounts 0.01. Runs as github-ci, which can read only ci_pr_<N>_*.
+      - name: KPI reconciliation (gold SQL vs MetricFlow)
+        if: steps.auth.outcome == 'success'
+        run: uv run python scripts/kpi_checks.py --target ci
+
       # Runs even if the build failed or the run was cancelled. Deletes only
       # ci_pr_<N> and ci_pr_<N>_<layer> (scripts/drop_ci_datasets.py refuses other names).
       - name: Drop ${{ env.DBT_CI_DATASET }} datasets

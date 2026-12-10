@@ -12,9 +12,13 @@ Every query, the MetricFlow SQL included, goes through the dry_run.py guards fir
 maximum_bytes_billed. The SQL that runs is exactly the SQL that was dry-run. Both sides
 run as ai-reader (impersonated, like DBT_TARGET=ai). Only aggregates are printed.
 
+With --target ci (GitHub Actions), it reads the PR's own ${DBT_CI_DATASET}_gold, runs mf
+with the ci target and uses the job's credentials (github-ci), which can't read ccl_*.
+
     uv run python scripts/kpi_checks.py
     uv run python scripts/kpi_checks.py --metrics active_customers new_customers
     uv run python scripts/kpi_checks.py --start 2025-01-01 --end 2025-06-30
+    DBT_CI_DATASET=ci_pr_3 uv run python scripts/kpi_checks.py --target ci   # CI only
 
 Exit codes: 0 all match, 1 a mismatch, 2 a query was refused or failed.
 """
@@ -24,7 +28,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import math
+import functools
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -43,7 +49,8 @@ _SPEC.loader.exec_module(dry_run)
 
 PROJECT = dry_run.DEFAULT_PROJECT
 AI_READER = f"ai-reader@{PROJECT}.iam.gserviceaccount.com"
-GOLD = f"`{PROJECT}.ccl_gold`"
+CI_DATASET = re.compile(r"^ci_pr_[0-9]+$")
+_ANY_RESTRICTED = re.compile(r"restricted_pii", re.IGNORECASE)
 
 DEFAULT_START = "2025-01-01"
 DEFAULT_END = "2025-06-30"
@@ -245,8 +252,20 @@ def compare(
     return rows
 
 
-def render_sql(check: Check, start: str, end: str) -> str:
-    return check.sql.format(gold=GOLD, start=start, end=end)
+def gold_dataset(target: str, environ: Mapping[str, str] = os.environ) -> str:
+    """Fully qualified gold dataset for the target: ccl_gold, or ${DBT_CI_DATASET}_gold."""
+    if target == "ai":
+        return f"`{PROJECT}.ccl_gold`"
+    if target == "ci":
+        base = environ.get("DBT_CI_DATASET", "")
+        if not CI_DATASET.match(base):
+            raise QueryRefused(f"DBT_CI_DATASET must look like ci_pr_<N>, got {base!r}")
+        return f"`{PROJECT}.{base}_gold`"
+    raise ValueError(f"unknown target {target!r}")
+
+
+def render_sql(check: Check, start: str, end: str, gold: str) -> str:
+    return check.sql.format(gold=gold, start=start, end=end)
 
 
 def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
@@ -255,8 +274,9 @@ def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
     from google.cloud import bigquery
 
     sql = dry_run.extract_sql(sql)
-    if dry_run._RESTRICTED.search(sql):
-        raise QueryRefused(f"query references {dry_run.RESTRICTED_DATASET}")
+    # Stricter than dry_run.py: also catches ci_pr_<N>_restricted_pii in CI.
+    if dry_run._RESTRICTED.search(sql) or _ANY_RESTRICTED.search(sql):
+        raise QueryRefused("query references a restricted_pii dataset")
     try:
         total, statement_type = dry_run.dry_run(client, sql)
     except GoogleAPIError as exc:
@@ -277,8 +297,8 @@ def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
         raise QueryRefused(f"query failed: {getattr(exc, 'message', exc)}") from exc
 
 
-def mf_explain(metric: str, start: str, end: str) -> str:
-    """SQL that `mf query` would run for the metric by month, as the ai target."""
+def mf_explain(metric: str, start: str, end: str, target: str = "ai") -> str:
+    """SQL that `mf query` would run for the metric by month, for the dbt target."""
     cmd = [
         "mf",
         "query",
@@ -294,7 +314,7 @@ def mf_explain(metric: str, start: str, end: str) -> str:
         end,
         "--explain",
     ]
-    env = {**os.environ, "DBT_TARGET": "ai"}
+    env = {**os.environ, "DBT_TARGET": target}
     proc = subprocess.run(
         cmd, cwd=DBT_DIR, env=env, capture_output=True, text=True, check=False
     )
@@ -310,12 +330,17 @@ def to_series(rows: Sequence[tuple[object, ...]]) -> dict[str, float | None]:
     }
 
 
-def ai_reader_client():
+def bigquery_client(target: str):
+    """ai: impersonate ai-reader from your ADC. ci: the job's own ADC (github-ci)."""
     import google.auth
     from google.auth import impersonated_credentials
     from google.cloud import bigquery
 
     source, _ = google.auth.default()
+    if target == "ci":
+        return bigquery.Client(
+            project=PROJECT, credentials=source, location=dry_run.LOCATION
+        )
     creds = impersonated_credentials.Credentials(
         source_credentials=source,
         target_principal=AI_READER,
@@ -336,17 +361,18 @@ def run(
     start: str,
     end: str,
     max_bytes: int,
+    gold: str,
     explain: Callable[[str, str, str], str] = mf_explain,
 ) -> list[Row]:
     rows: list[Row] = []
     for check in checks:
-        gold = to_series(
-            guarded_query(client, render_sql(check, start, end), max_bytes)
+        gold_series = to_series(
+            guarded_query(client, render_sql(check, start, end, gold), max_bytes)
         )
         mf = to_series(
             guarded_query(client, explain(check.metric, start, end), max_bytes)
         )
-        rows.extend(compare(check.metric, check.kind, gold, mf))
+        rows.extend(compare(check.metric, check.kind, gold_series, mf))
     return rows
 
 
@@ -358,6 +384,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--end", default=DEFAULT_END, help="Last day (default: %(default)s)")
     p.add_argument("--metrics", nargs="+", help="Only these metrics (default: all)")
     p.add_argument("--max-bytes", type=int, default=dry_run.DEFAULT_MAX_BYTES)
+    p.add_argument(
+        "--target",
+        choices=("ai", "ci"),
+        default="ai",
+        help="ai: ccl_gold as ai-reader (default). ci: ${DBT_CI_DATASET}_gold in CI",
+    )
     args = p.parse_args(argv)
 
     for d in (args.start, args.end):
@@ -371,7 +403,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     checks = [by_name[m] for m in args.metrics] if args.metrics else list(CHECKS)
 
     try:
-        rows = run(checks, ai_reader_client(), args.start, args.end, args.max_bytes)
+        rows = run(
+            checks,
+            bigquery_client(args.target),
+            args.start,
+            args.end,
+            args.max_bytes,
+            gold=gold_dataset(args.target),
+            explain=functools.partial(mf_explain, target=args.target),
+        )
     except QueryRefused as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_ERROR

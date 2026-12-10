@@ -95,7 +95,7 @@ def test_normalize_period_accepts_date_datetime_and_timestamp() -> None:
 
 @pytest.mark.parametrize("check", kpi.CHECKS, ids=lambda c: c.metric)
 def test_rendered_sql_is_complete_and_reads_only_gold(check) -> None:
-    sql = kpi.render_sql(check, "2025-01-01", "2025-06-30")
+    sql = kpi.render_sql(check, "2025-01-01", "2025-06-30", kpi.gold_dataset("ai"))
     assert "{" not in sql and "}" not in sql
     assert "restricted_pii" not in sql
     assert "ccl_gold" in sql
@@ -122,11 +122,34 @@ def test_guarded_query_dry_runs_then_runs_the_same_sql_with_a_byte_cap() -> None
     assert real_call.kwargs["job_config"].maximum_bytes_billed == 10_000
 
 
-def test_guarded_query_refuses_restricted_pii_without_calling_bigquery() -> None:
+@pytest.mark.parametrize("dataset", ["ccl_restricted_pii", "ci_pr_3_restricted_pii"])
+def test_guarded_query_refuses_restricted_pii_without_calling_bigquery(
+    dataset: str,
+) -> None:
     client = _client()
     with pytest.raises(kpi.QueryRefused):
-        kpi.guarded_query(client, "select * from ccl_restricted_pii.customers_pii", 10)
+        kpi.guarded_query(client, f"select * from {dataset}.customers_pii", 10)
     client.query.assert_not_called()
+
+
+def test_gold_dataset_per_target() -> None:
+    assert kpi.gold_dataset("ai") == "`ccl-surendrathota-01.ccl_gold`"
+    assert (
+        kpi.gold_dataset("ci", {"DBT_CI_DATASET": "ci_pr_42"})
+        == "`ccl-surendrathota-01.ci_pr_42_gold`"
+    )
+
+
+@pytest.mark.parametrize("value", ["", "ccl", "ci_pr_42`; select 1 --", "ci_pr_x"])
+def test_ci_target_requires_a_ci_pr_dataset(value: str) -> None:
+    with pytest.raises(kpi.QueryRefused):
+        kpi.gold_dataset("ci", {"DBT_CI_DATASET": value})
+
+
+def test_ci_target_renders_ci_gold() -> None:
+    gold = kpi.gold_dataset("ci", {"DBT_CI_DATASET": "ci_pr_7"})
+    sql = kpi.render_sql(kpi.CHECKS[0], "2025-01-01", "2025-06-30", gold)
+    assert "ci_pr_7_gold" in sql and "ccl_gold" not in sql
 
 
 @pytest.mark.parametrize(
@@ -155,6 +178,7 @@ def test_run_compares_gold_with_mf() -> None:
         "2025-01-01",
         "2025-06-30",
         10_000,
+        gold=kpi.gold_dataset("ai"),
         explain=lambda metric, start, end: "select 1",
     )
     assert [(r.metric, r.period, r.ok) for r in rows] == [

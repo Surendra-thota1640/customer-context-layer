@@ -87,7 +87,7 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   `owner`, `steward: analytics-engineering` and `synonyms`. Prefer certified metrics.
 - Every certified metric must have a check in `scripts/kpi_checks.py` (pytest enforces this). It
   compares hand-written gold SQL with MetricFlow's SQL for Jan–Jun 2025 as `ai-reader`, after
-  dry-running both.
+  dry-running both. CI runs it with `--target ci` on the PR's own `ci_pr_<N>_gold`.
 
 ## PII salt
 
@@ -128,7 +128,8 @@ uv run pre-commit run --all-files
 - `scripts/check_pii_meta.py`: fails if a staging/silver/gold column lacks a valid `meta.pii`, or
   a gold column is `direct`.
 - CI (`.github/workflows/ci.yml`): pre-commit, pytest, sqlfluff, `dbt build` from the public
-  thelook dataset into `ci_pr_<N>_*` (with `PII_SALT` from the secret), the `meta.pii` gate, then
+  thelook dataset into `ci_pr_<N>_*` (with `PII_SALT` from the secret), the `meta.pii` gate,
+  `scripts/kpi_checks.py --target ci` (gold SQL vs MetricFlow on `ci_pr_<N>_gold`), then
   `scripts/drop_ci_datasets.py`, which deletes only that PR's datasets.
 
 ## Proving ai-reader can't read PII (for the user to run)
