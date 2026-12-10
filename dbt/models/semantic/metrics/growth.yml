@@ -1,0 +1,217 @@
+version: 2
+
+# Acquisition and retention metrics. Owner: growth (see .github/CODEOWNERS).
+# Shared rules: a valid order is any order not Cancelled (Returned orders count); data
+# stops at as_of_date (the build day unless the as_of_date var is set).
+
+metrics:
+  - name: active_customers
+    label: Active customers
+    description: >
+      Distinct customers with at least one valid order in the period, by order date.
+      Caveats: not additive across periods (a customer active in two months counts once
+      per month, once per quarter); returned orders make a customer active; cancelled
+      orders do not.
+    type: simple
+    type_params:
+      measure: active_customer_count
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [active buyers, purchasing customers, customers who ordered, MAC]
+
+  - name: new_customers
+    label: New customers
+    description: >
+      Customers whose first valid order falls in the period, by first order date.
+      Caveats: "new" means first purchase, not signup (use signup_date for registrations);
+      a customer whose only orders were cancelled is never new; if a first order is later
+      cancelled the customer moves to the month of their next valid order on rebuild.
+    type: simple
+    type_params:
+      measure: ordering_customer_count
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [first-time customers, acquired customers, first-time buyers, acquisitions]
+
+  - name: returning_customers
+    label: Returning customers
+    description: >
+      Distinct customers who placed a valid order in the period that was not their first
+      valid order, by order date. Caveats: a customer whose first and second orders are
+      both in the period counts as new and returning, so new + returning can exceed
+      active customers; not additive across periods.
+    type: simple
+    type_params:
+      measure: returning_customer_count
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [repeat customers in period, existing customers who ordered, repeat buyers]
+
+  - name: repeat_purchase_rate
+    label: Repeat purchase rate
+    description: >
+      Share of customers with at least one valid order who have at least two, as of
+      as_of_date. By metric_time it is bucketed by first order date, so it reads "of
+      customers acquired in month X, the share who have bought again since". Caveats:
+      recent cohorts have had less time to repeat, so the rate falls towards the present;
+      it changes as as_of_date moves. Ratio of 0-1.
+    type: ratio
+    type_params:
+      numerator: repeat_customers
+      denominator: ordering_customers
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [repeat rate, repurchase rate, repeat customer rate]
+
+  - name: retention_rate_m1
+    label: Month-1 retention rate
+    description: >
+      Of customers whose first valid order was in a cohort month, the share who placed a
+      valid order in the following calendar month (month 1). By metric_time it is bucketed
+      by cohort month. Caveats: calendar months, not 30-day windows; only cohorts whose
+      month 1 has fully ended by as_of_date are included, so the latest cohorts are
+      absent; it is not "still active", a customer retained in month 1 may churn later.
+      Ratio of 0-1.
+    type: ratio
+    type_params:
+      numerator:
+        name: cohort_customers
+        alias: retained_m1
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 1
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 1
+      denominator:
+        name: cohort_customers
+        alias: cohort_size_m1
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 0
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 1
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [M1 retention, month one retention, 30-day retention, first-month retention]
+
+  - name: retention_rate_m3
+    label: Month-3 retention rate
+    description: >
+      Of customers whose first valid order was in a cohort month, the share who placed a
+      valid order in the third calendar month after it (month 3), whether or not they
+      ordered in months 1-2. By metric_time it is bucketed by cohort month. Caveats:
+      point-in-month, not cumulative; calendar months; only cohorts whose month 3 has
+      fully ended by as_of_date are included. Ratio of 0-1.
+    type: ratio
+    type_params:
+      numerator:
+        name: cohort_customers
+        alias: retained_m3
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 3
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 3
+      denominator:
+        name: cohort_customers
+        alias: cohort_size_m3
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 0
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 3
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [M3 retention, month three retention, 90-day retention, quarter retention]
+
+  - name: retention_rate_m6
+    label: Month-6 retention rate
+    description: >
+      Of customers whose first valid order was in a cohort month, the share who placed a
+      valid order in the sixth calendar month after it (month 6), whether or not they
+      ordered in months 1-5. By metric_time it is bucketed by cohort month. Caveats:
+      point-in-month, not cumulative; calendar months; only cohorts whose month 6 has
+      fully ended by as_of_date are included. Ratio of 0-1.
+    type: ratio
+    type_params:
+      numerator:
+        name: cohort_customers
+        alias: retained_m6
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 6
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 6
+      denominator:
+        name: cohort_customers
+        alias: cohort_size_m6
+        filter: |
+          {{ Dimension('customer_month__months_since_first_order') }} = 0
+          and {{ Dimension('customer_month__complete_months_observed') }} >= 6
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [M6 retention, month six retention, 180-day retention, half-year retention]
+
+  - name: purchase_frequency
+    label: Purchase frequency
+    description: >
+      Valid orders per active customer in the period (valid_orders / active_customers),
+      by order date. Caveats: depends on the period length (a quarter is higher than any
+      of its months), so compare like with like; for a per-customer lifetime figure use
+      dim_customers.frequency.
+    type: ratio
+    type_params:
+      numerator: valid_orders
+      denominator: active_customers
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [orders per customer, order frequency, purchases per customer]
+
+  - name: avg_days_between_orders
+    label: Average days between orders
+    description: >
+      Mean days between a customer's consecutive valid orders, over repeat orders placed
+      in the period, by the date of the later order. Caveats: only customers with two or
+      more orders contribute; cancelled orders are skipped (the gap runs to the previous
+      valid order); same-day repeat orders count as 0 days; a mean, sensitive to long gaps.
+    type: simple
+    type_params:
+      measure: days_between_orders
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [inter-purchase time, time between purchases, purchase interval, reorder cycle]
+
+  - name: at_risk_customers
+    label: At-risk customers
+    description: >
+      Customers with at least one valid order whose last valid order is more than 180 days
+      before as_of_date. A snapshot: query it without metric_time for the current count;
+      by metric_time it is bucketed by last order date. Caveats: it is not the 'Lapsing'
+      rfm_segment (which also requires two or more orders and 181-365 days); it includes
+      long-lost customers; it moves daily with as_of_date.
+    type: simple
+    type_params:
+      measure: at_risk_customer_count
+    config:
+      meta:
+        certified: true
+        owner: growth
+        steward: analytics-engineering
+        synonyms: [churn risk, lapsed customers, dormant customers, inactive customers, no order in 180 days]

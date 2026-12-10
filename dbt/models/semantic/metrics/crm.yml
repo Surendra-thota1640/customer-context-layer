@@ -1,0 +1,23 @@
+version: 2
+
+# Consent and reachability metrics. Owner: crm (see .github/CODEOWNERS).
+
+metrics:
+  - name: reachable_customers
+    label: Reachable customers (email)
+    description: >
+      Customers who have opted in to email marketing (email_opt_in = true), whether or not
+      they have ordered. A snapshot of current consent: query it without metric_time for
+      the current count; by metric_time it is bucketed by signup date. Caveats: email
+      only, SMS opt-in does not count; consent comes from the synthetic consent seed and
+      reflects its latest state, not consent at the time; it does not check that an email
+      address is deliverable.
+    type: simple
+    type_params:
+      measure: email_reachable_customer_count
+    config:
+      meta:
+        certified: true
+        owner: crm
+        steward: analytics-engineering
+        synonyms: [marketable customers, email opt-ins, contactable customers, opted-in customers, email audience]

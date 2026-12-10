@@ -1,0 +1,158 @@
+version: 2
+
+# Semantic models over gold, owned by analytics-engineering. Metrics live in
+# metrics/<owner>.yml so CODEOWNERS can route definition changes to their owner.
+# Measures bake in the shared business rules (valid order = not Cancelled, net revenue
+# excludes Cancelled and Returned items), so every metric inherits them.
+
+models:
+  - name: metricflow_time_spine
+    description: One row per day, 2018-01-01 to 2030-12-31. MetricFlow time spine.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+        config: {meta: {pii: none}}
+
+semantic_models:
+  - name: orders
+    description: One row per order (gold.fct_orders), up to as_of_date.
+    model: ref('fct_orders')
+    defaults:
+      agg_time_dimension: order_date
+    entities:
+      - name: order
+        type: primary
+        expr: order_id
+      - name: customer
+        type: foreign
+        expr: customer_key
+    dimensions:
+      - name: order_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: status
+        type: categorical
+      - name: is_valid_order
+        type: categorical
+      - name: customer_order_number
+        type: categorical
+      - name: is_repeat_order
+        type: categorical
+        expr: coalesce(customer_order_number > 1, false)
+    measures:
+      - name: valid_order_count
+        description: Orders that are not Cancelled.
+        agg: sum
+        expr: case when is_valid_order then 1 else 0 end
+      - name: active_customer_count
+        description: Distinct customers with a valid order.
+        agg: count_distinct
+        expr: case when is_valid_order then customer_key end
+      - name: returning_customer_count
+        description: Distinct customers with a valid order that is not their first.
+        agg: count_distinct
+        expr: case when customer_order_number > 1 then customer_key end
+      - name: days_between_orders
+        description: Days since the previous valid order, averaged over repeat orders.
+        agg: average
+        expr: days_since_previous_order
+      - name: net_revenue_sek
+        description: Net revenue in SEK at the fixed planning rate.
+        agg: sum
+        expr: net_revenue_sek
+
+  - name: customers
+    description: One row per customer (gold.dim_customers) with lifecycle fields as of as_of_date.
+    model: ref('dim_customers')
+    defaults:
+      agg_time_dimension: first_order_date
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_key
+    dimensions:
+      - name: first_order_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: last_order_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: signup_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: rfm_segment
+        type: categorical
+      - name: age_band
+        type: categorical
+      - name: gender
+        type: categorical
+      - name: country
+        type: categorical
+      - name: traffic_source
+        type: categorical
+      - name: email_opt_in
+        type: categorical
+      - name: sms_opt_in
+        type: categorical
+    measures:
+      - name: ordering_customer_count
+        description: Customers with at least one valid order.
+        agg: count_distinct
+        expr: case when lifetime_orders > 0 then customer_key end
+      - name: repeat_customer_count
+        description: Customers with at least two valid orders.
+        agg: count_distinct
+        expr: case when lifetime_orders >= 2 then customer_key end
+      - name: lifetime_net_revenue_per_ordering_customer_sek
+        description: Average lifetime net revenue (SEK) over customers with at least one valid order.
+        agg: average
+        expr: case when lifetime_orders > 0 then lifetime_net_revenue_sek end
+      - name: at_risk_customer_count
+        description: Customers whose last valid order is more than 180 days before as_of_date.
+        agg: count_distinct
+        expr: case when recency_days > 180 then customer_key end
+        agg_time_dimension: last_order_date
+      - name: email_reachable_customer_count
+        description: Customers with email_opt_in = true.
+        agg: count_distinct
+        expr: case when email_opt_in then customer_key end
+        agg_time_dimension: signup_date
+
+  - name: customer_months
+    description: >
+      Monthly cohort activity (gold.fct_customer_cohort_months): one row per customer and
+      month with a valid order.
+    model: ref('fct_customer_cohort_months')
+    defaults:
+      agg_time_dimension: cohort_month
+    entities:
+      - name: customer_month
+        type: primary
+        expr: customer_month_key
+      - name: customer
+        type: foreign
+        expr: customer_key
+    dimensions:
+      - name: cohort_month
+        type: time
+        type_params:
+          time_granularity: month
+      - name: activity_month
+        type: time
+        type_params:
+          time_granularity: month
+      - name: months_since_first_order
+        type: categorical
+      - name: complete_months_observed
+        type: categorical
+    measures:
+      - name: cohort_customer_count
+        description: Distinct customers.
+        agg: count_distinct
+        expr: customer_key

@@ -19,6 +19,9 @@ clean-targets: [target, dbt_packages]
 # assert_pii_salt() stops run/build/test when it is missing.
 vars:
   pii_salt: "{{ env_var('PII_SALT', '') }}"
+  # Reference date for lifecycle fields (macros/as_of_date.sql). Empty = build day (UTC).
+  # Example: dbt build --vars '{as_of_date: "2026-06-30"}'
+  as_of_date: ""
 
 on-run-start:
   - "{{ assert_pii_salt() }}"

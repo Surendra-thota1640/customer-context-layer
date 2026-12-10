@@ -1,0 +1,2 @@
+currency_pair,from_currency,to_currency,rate,rate_source,effective_date
+USDSEK,USD,SEK,10.50,Fixed finance planning rate (not a market rate),2025-01-01

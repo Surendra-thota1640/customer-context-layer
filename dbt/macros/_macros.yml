@@ -24,3 +24,13 @@ macros:
     description: >
       on-run-start check. Raises if pii_salt is missing or shorter than 32 characters, so
       run, build and test never write unsalted hashes. Returns a no-op `select 1`.
+
+  - name: as_of_date
+    description: >
+      Reference date for lifecycle fields: date(var('as_of_date')) when the var is set,
+      else current_date() (UTC) at build time. Gold facts drop orders after it.
+
+  - name: usd_to_sek_rate
+    description: >
+      Scalar subquery returning the USDSEK rate from the fx_rates seed. A single fixed
+      planning rate owned by finance; change it with a reviewed PR to dbt/seeds/fx_rates.csv.

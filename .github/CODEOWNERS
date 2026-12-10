@@ -1,0 +1,38 @@
+# Code owners: GitHub requests a review from these owners when a PR touches the path.
+# Later lines take precedence over earlier ones.
+#
+# This repository is under a personal account, and GitHub teams only exist in
+# organizations, so every owner is @Surendra-thota1640 for now. Each rule names the team it
+# stands for; when the repo moves to an organization, replace the handle with that team
+# (for example @<org>/growth) and turn on "Require review from Code Owners" in branch
+# protection so a metric definition can't change without its owner's approval.
+
+# Default: analytics-engineering (intended: @<org>/analytics-engineering)
+*                                               @Surendra-thota1640
+
+# Semantic models and building-block metrics: analytics-engineering, the steward of every
+# metric (intended: @<org>/analytics-engineering)
+/dbt/models/semantic/                           @Surendra-thota1640
+/dbt/models/semantic/metrics/_building_blocks.yml  @Surendra-thota1640
+
+# Acquisition and retention metrics: growth (intended: @<org>/growth)
+/dbt/models/semantic/metrics/growth.yml         @Surendra-thota1640
+
+# Customer lifetime value: finance (intended: @<org>/finance)
+/dbt/models/semantic/metrics/finance.yml        @Surendra-thota1640
+# The USDSEK planning rate behind every SEK amount is finance's too.
+/dbt/seeds/fx_rates.csv                         @Surendra-thota1640
+
+# Consent and reachability: crm (intended: @<org>/crm)
+/dbt/models/semantic/metrics/crm.yml            @Surendra-thota1640
+/dbt/seeds/consent.csv                          @Surendra-thota1640
+/scripts/make_consent_seed.py                   @Surendra-thota1640
+
+# Gold contracts, PII boundary and reconciliation checks: analytics-engineering
+# (intended: @<org>/analytics-engineering)
+/dbt/models/gold/                               @Surendra-thota1640
+/dbt/models/restricted_pii/                     @Surendra-thota1640
+/scripts/kpi_checks.py                          @Surendra-thota1640
+
+# Who owns what is itself owned (intended: @<org>/analytics-engineering)
+/.github/                                       @Surendra-thota1640
