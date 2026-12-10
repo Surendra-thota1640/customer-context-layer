@@ -262,7 +262,9 @@ def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
     except GoogleAPIError as exc:
         raise QueryRefused(f"dry run failed: {getattr(exc, 'message', exc)}") from exc
     if statement_type not in dry_run.ALLOWED_STATEMENT_TYPES:
-        raise QueryRefused(f"statement type is {statement_type or 'unknown'}, not SELECT")
+        raise QueryRefused(
+            f"statement type is {statement_type or 'unknown'}, not SELECT"
+        )
     if total > max_bytes:
         raise QueryRefused(
             f"would process {dry_run.human_bytes(total)}, over {dry_run.human_bytes(max_bytes)}"
@@ -319,7 +321,9 @@ def ai_reader_client():
         target_principal=AI_READER,
         target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
     )
-    return bigquery.Client(project=PROJECT, credentials=creds, location=dry_run.LOCATION)
+    return bigquery.Client(
+        project=PROJECT, credentials=creds, location=dry_run.LOCATION
+    )
 
 
 def _fmt(value: float | None) -> str:
@@ -336,15 +340,21 @@ def run(
 ) -> list[Row]:
     rows: list[Row] = []
     for check in checks:
-        gold = to_series(guarded_query(client, render_sql(check, start, end), max_bytes))
-        mf = to_series(guarded_query(client, explain(check.metric, start, end), max_bytes))
+        gold = to_series(
+            guarded_query(client, render_sql(check, start, end), max_bytes)
+        )
+        mf = to_series(
+            guarded_query(client, explain(check.metric, start, end), max_bytes)
+        )
         rows.extend(compare(check.metric, check.kind, gold, mf))
     return rows
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--start", default=DEFAULT_START, help="First day (default: %(default)s)")
+    p.add_argument(
+        "--start", default=DEFAULT_START, help="First day (default: %(default)s)"
+    )
     p.add_argument("--end", default=DEFAULT_END, help="Last day (default: %(default)s)")
     p.add_argument("--metrics", nargs="+", help="Only these metrics (default: all)")
     p.add_argument("--max-bytes", type=int, default=dry_run.DEFAULT_MAX_BYTES)
