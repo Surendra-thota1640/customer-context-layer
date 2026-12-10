@@ -29,6 +29,13 @@ Skip this section only if no metric's value or meaning can change.
 - [ ] **Downstream impact.** Dashboards, saved queries, agent prompts or docs that use the metric are listed or updated. Say whether historical values move.
 - [ ] **Shared rules.** Any change to a shared rule (valid order = not Cancelled, net revenue excludes Cancelled and Returned items, the USDSEK rate, `as_of_date`) is called out here, since it affects several owners' metrics.
 
+## Agent context
+
+- [ ] A new or renamed certified metric has a `context/glossary.yml` entry and at least one `context/verified_queries.yml` query.
+- [ ] Glossary synonyms don't collide with another metric's (`build_context.py` checks this).
+- [ ] `context/context.json` is regenerated and committed: `cd dbt && uv run dbt parse && cd .. && uv run python scripts/build_context.py`.
+- [ ] `context/policies.yml` changes (PII, minimum group size, consent) are approved by their owner (crm for consent).
+
 ## Data and PII
 
 - [ ] New or changed columns in staging, silver or gold declare `meta.pii`, and gold columns have a `data_type` (`scripts/check_pii_meta.py` passes).

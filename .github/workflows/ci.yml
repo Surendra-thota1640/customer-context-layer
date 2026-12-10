@@ -49,6 +49,17 @@ jobs:
       - name: pytest
         run: uv run pytest scripts
 
+      # context/context.json must be regenerated and committed with any change to models,
+      # metrics or context/*.yml. dbt parse needs no BigQuery access, so this runs on every
+      # PR (forks too). build_context.py also fails if a certified metric lacks a glossary
+      # entry or a verified query, or a glossary/query/policy reference doesn't exist.
+      - name: dbt parse
+        working-directory: dbt
+        run: uv run dbt parse
+
+      - name: context.json is current and valid
+        run: uv run python scripts/build_context.py --check
+
       # Fork PRs get no OIDC token (and the WIF provider only trusts this repo), so the
       # BigQuery steps run only for branches of this repository.
       - name: Authenticate to Google Cloud (WIF)
@@ -86,6 +97,12 @@ jobs:
       - name: KPI reconciliation (gold SQL vs MetricFlow)
         if: steps.auth.outcome == 'success'
         run: uv run python scripts/kpi_checks.py --target ci
+
+      # Each verified query compiles with MetricFlow (ci target) and its SQL dry-runs on
+      # ci_pr_<N>_* within the 1 GB budget. Nothing is executed.
+      - name: Verified queries compile and dry-run
+        if: steps.auth.outcome == 'success'
+        run: uv run python scripts/check_verified_queries.py --target ci
 
       # Runs even if the build failed or the run was cancelled. Deletes only
       # ci_pr_<N> and ci_pr_<N>_<layer> (scripts/drop_ci_datasets.py refuses other names).
