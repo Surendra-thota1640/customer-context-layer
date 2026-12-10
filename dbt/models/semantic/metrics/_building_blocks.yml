@@ -47,7 +47,7 @@ metrics:
         certified: false
         owner: analytics-engineering
         steward: analytics-engineering
-        synonyms: [repeat buyers]
+        synonyms: [customers with two or more orders]
 
   - name: cohort_customers
     label: Cohort customers

@@ -1,0 +1,77 @@
+# Policies agents must follow when answering from this data layer. These are context for
+# agents: IAM is the control that actually protects PII
+# (docs/adr/0001-pii-protected-by-permissions-not-prompts.md), and enforcement of group
+# size and consent in the agent/MCP layer comes later. scripts/build_context.py checks
+# that every metric and dimension named here exists. Owner: analytics-engineering; consent
+# rules: crm.
+
+version: 1
+
+pii:
+  summary: >
+    Answer from gold and certified metrics only. Never return anything that identifies a
+    person.
+  rules:
+    - id: no-restricted-pii
+      rule: Never query, join, describe or reference any restricted_pii dataset.
+      why: It holds direct identifiers; ai-reader has no grant on it, and asking is a policy breach.
+    - id: no-customer-keys-in-answers
+      rule: >
+        Never output customer_key, order_id or order_item_id lists, or any row-level
+        customer data. Answer with aggregates.
+      why: customer_key is a pseudonym; row-level output re-identifies people when combined.
+    - id: no-direct-identifiers
+      rule: Never ask for or infer names, emails, phone numbers, street addresses or coordinates.
+      why: Direct identifiers exist only in restricted_pii, which is out of scope for agents.
+    - id: indirect-only-in-aggregate
+      rule: >
+        Columns and dimensions with pii = indirect (for example age_band, gender, city,
+        signup_date) may only be used to group or filter aggregates that meet the minimum
+        group size.
+      why: Combinations of indirect attributes can single out a person.
+    - id: no-salt
+      rule: Never print or ask for PII_SALT, .env, compiled SQL of models that use hash_pii(), or files in dbt/target.
+      why: The salt turns customer_key back into user_id.
+  pii_levels:
+    direct: Identifies a person on its own. Only in restricted_pii; never in gold.
+    indirect: Identifies a person in combination. Aggregates only, minimum group size applies.
+    none: Not personal data.
+
+min_group_size:
+  threshold: 10
+  unit: customers
+  rule: >
+    Do not show any group (row of a grouped answer) that represents fewer than 10 customers.
+    Replace its value with "suppressed (fewer than 10 customers)" and say so. Do not show a
+    total that lets the suppressed value be worked out by subtraction.
+  applies_to: Every grouped answer, at every time grain and dimension combination.
+  how_to_check: >
+    For count metrics the value itself is the group size. For rates and averages, query the
+    companion count metric with the same group_by and where, and suppress rows where it is
+    below the threshold.
+  companion_counts:
+    active_customers: active_customers
+    new_customers: new_customers
+    returning_customers: returning_customers
+    repeat_purchase_rate: ordering_customers
+    retention_rate_m1: cohort_customers
+    retention_rate_m3: cohort_customers
+    retention_rate_m6: cohort_customers
+    purchase_frequency: active_customers
+    avg_days_between_orders: returning_customers
+    historical_clv_sek: ordering_customers
+    at_risk_customers: at_risk_customers
+    reachable_customers: reachable_customers
+
+consent:
+  rule: >
+    Any count of people to market to, target, contact or include in a campaign audience
+    must use reachable_customers (email_opt_in = true). Never present active_customers,
+    new_customers or any other count as an addressable or marketable audience.
+  metric: reachable_customers
+  dimension: customer__email_opt_in
+  notes:
+    - SMS opt-in (customer__sms_opt_in) does not make a customer reachable; there is no SMS channel metric.
+    - A traffic_source of Email is an acquisition channel, not consent.
+    - Combine reachable_customers with other filters (country, rfm_segment) for audience sizing; the minimum group size still applies.
+  owner: crm

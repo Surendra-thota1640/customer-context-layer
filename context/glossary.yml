@@ -1,0 +1,238 @@
+# Business glossary: the words people use, mapped to governed metrics and dimensions.
+#
+# Each term maps_to exactly one of:
+#   metric:          {kind: metric, metric: <name>}
+#   dimension:       {kind: dimension, dimension: <entity>__<dimension>}
+#   dimension value: {kind: dimension_value, dimension: <entity>__<dimension>, value: <stored value>}
+#   not a metric:    {kind: not_a_metric, reason: ..., alternative: {metric|dimension: ..., note: ...}}
+#
+# scripts/build_context.py checks that every target exists, that every certified metric has
+# an entry, and that no term or synonym (case-insensitive, here or in a metric's
+# config.meta.synonyms) points at two different targets. Owner of this file:
+# analytics-engineering; metric owners review entries for their metrics.
+
+version: 1
+
+terms:
+  # -- Certified metrics -----------------------------------------------------------------
+
+  - term: active customers
+    definition: Distinct customers with at least one valid (not cancelled) order in the period.
+    synonyms: [active users, customers who bought, buying customers]
+    maps_to: {kind: metric, metric: active_customers}
+
+  - term: new customers
+    definition: >
+      Customers whose first valid order falls in the period. "New" means first purchase,
+      not account registration.
+    synonyms: [new buyers, acquired customers this period, customer acquisition]
+    maps_to: {kind: metric, metric: new_customers}
+
+  - term: returning customers
+    definition: Distinct customers who placed a valid order in the period that was not their first.
+    synonyms: [returning buyers, repeat purchasers, came back]
+    maps_to: {kind: metric, metric: returning_customers}
+
+  - term: repeat purchase rate
+    definition: Share of customers with at least one valid order who have placed two or more.
+    synonyms: [repeat purchase percentage, share of repeat customers, second purchase rate]
+    maps_to: {kind: metric, metric: repeat_purchase_rate}
+
+  - term: month-1 retention
+    definition: >
+      Share of a monthly acquisition cohort that ordered again in the next calendar month.
+    synonyms: [m1 retention, one-month retention, next-month retention]
+    maps_to: {kind: metric, metric: retention_rate_m1}
+
+  - term: month-3 retention
+    definition: Share of a monthly acquisition cohort that ordered in the third calendar month after it.
+    synonyms: [m3 retention, three-month retention, 3-month retention]
+    maps_to: {kind: metric, metric: retention_rate_m3}
+
+  - term: month-6 retention
+    definition: Share of a monthly acquisition cohort that ordered in the sixth calendar month after it.
+    synonyms: [m6 retention, six-month retention, 6-month retention]
+    maps_to: {kind: metric, metric: retention_rate_m6}
+
+  - term: purchase frequency
+    definition: Valid orders per active customer in the period.
+    synonyms: [how often customers buy, orders per active customer, buying frequency]
+    maps_to: {kind: metric, metric: purchase_frequency}
+
+  - term: days between orders
+    definition: Average days between a customer's consecutive valid orders, over repeat orders.
+    synonyms: [time to reorder, days to repurchase, gap between orders, repurchase cycle]
+    maps_to: {kind: metric, metric: avg_days_between_orders}
+
+  - term: customer lifetime value
+    definition: >
+      Average lifetime net revenue in SEK per customer with at least one valid order.
+      Historical revenue, not margin and not a prediction.
+    synonyms: [customer value, historical clv, average lifetime revenue, value per customer]
+    maps_to: {kind: metric, metric: historical_clv_sek}
+
+  - term: churned
+    definition: >
+      We have no churn model. "Churned" and "lapsed" mean customers whose last valid order
+      was more than 180 days ago, the at_risk_customers metric. For the RFM view, see
+      the rfm_segment values Lapsing, Hibernating and Lost.
+    synonyms: [churn, churned customers, lapsed, lost customers overall, at-risk customers, at risk]
+    maps_to: {kind: metric, metric: at_risk_customers}
+
+  - term: reachable customers
+    definition: >
+      Customers who have opted in to email marketing. The only governed answer to "how many
+      can we market to" (see policies.yml, consent).
+    synonyms: [marketable audience, can we email, email reachable, consented customers, opt-ins]
+    maps_to: {kind: metric, metric: reachable_customers}
+
+  # -- Dimensions -------------------------------------------------------------------------
+
+  - term: country
+    definition: Customer country, in English (localized spellings are normalized).
+    synonyms: [market, nation, customer country]
+    maps_to: {kind: dimension, dimension: customer__country}
+
+  - term: rfm segment
+    definition: >
+      Rule-based recency/frequency/monetary segment: No orders, Champions, Loyal, New,
+      Promising, Lapsing, Hibernating, Lost (thresholds in dim_customers.rfm_segment).
+    synonyms: [segment, rfm, customer segment, lifecycle segment]
+    maps_to: {kind: dimension, dimension: customer__rfm_segment}
+
+  - term: acquisition channel
+    definition: The traffic source a customer signed up through (Search, Organic, Facebook, Email, Display).
+    synonyms: [traffic source, channel, marketing channel, source]
+    maps_to: {kind: dimension, dimension: customer__traffic_source}
+
+  - term: age band
+    definition: Customer age bucket (<18, 18-24, ..., 65+, unknown). Indirect PII; aggregate only.
+    synonyms: [age group, age, age bracket]
+    maps_to: {kind: dimension, dimension: customer__age_band}
+
+  - term: gender
+    definition: Customer gender as recorded (M or F). Indirect PII; aggregate only.
+    synonyms: [sex]
+    maps_to: {kind: dimension, dimension: customer__gender}
+
+  - term: signup date
+    definition: Date the customer registered. Not the same as first purchase.
+    synonyms: [registration date, account creation date, joined]
+    maps_to: {kind: dimension, dimension: customer__signup_date}
+
+  - term: acquisition cohort
+    definition: Month of a customer's first valid order; retention metrics are grouped by it as metric_time.
+    synonyms: [cohort, cohort month, first purchase month]
+    maps_to: {kind: dimension, dimension: customer_month__cohort_month}
+
+  - term: order status
+    definition: Order status (Processing, Shipped, Complete, Returned, Cancelled).
+    synonyms: [status, fulfilment status]
+    maps_to: {kind: dimension, dimension: order__status}
+
+  # -- Dimension values -------------------------------------------------------------------
+
+  - term: United Kingdom
+    definition: The country value United Kingdom.
+    synonyms: [UK, U.K., Britain, Great Britain, GB, England]
+    maps_to: {kind: dimension_value, dimension: customer__country, value: United Kingdom}
+
+  - term: United States
+    definition: The country value United States.
+    synonyms: [US, U.S., USA, America]
+    maps_to: {kind: dimension_value, dimension: customer__country, value: United States}
+
+  - term: Germany
+    definition: The country value Germany (stored as Germany, also when the source says Deutschland).
+    synonyms: [Deutschland, DE]
+    maps_to: {kind: dimension_value, dimension: customer__country, value: Germany}
+
+  - term: South Korea
+    definition: The country value South Korea.
+    synonyms: [Korea, Republic of Korea]
+    maps_to: {kind: dimension_value, dimension: customer__country, value: South Korea}
+
+  - term: champions
+    definition: rfm_segment Champions (ordered in the last 90 days, 3+ orders, 2000+ SEK lifetime).
+    synonyms: [best customers, top customers, vip customers]
+    maps_to: {kind: dimension_value, dimension: customer__rfm_segment, value: Champions}
+
+  - term: lapsing customers
+    definition: >
+      rfm_segment Lapsing: 2+ orders, last one 181-365 days ago. A subset of
+      at_risk_customers, not the same thing.
+    synonyms: [lapsing, slipping customers]
+    maps_to: {kind: dimension_value, dimension: customer__rfm_segment, value: Lapsing}
+
+  - term: email signup channel
+    definition: Customers whose traffic_source is Email. Not the same as email opt-in (consent).
+    synonyms: [came from email, email traffic]
+    maps_to: {kind: dimension_value, dimension: customer__traffic_source, value: Email}
+
+  # -- Not metrics: questions we can't answer with governed data -------------------------
+
+  - term: margin
+    definition: Revenue minus cost. Not available as a governed metric.
+    synonyms: [gross margin, contribution margin, margin percentage]
+    maps_to:
+      kind: not_a_metric
+      reason: >
+        No governed cost model: product cost exists in dim_products, but returns, shipping,
+        discounts and fees do not, so any margin would be misleading.
+      alternative:
+        metric: historical_clv_sek
+        note: Net revenue per customer (after cancellations and returns), not margin. Say so in the answer.
+
+  - term: profit
+    definition: Earnings after all costs. Not available as a governed metric.
+    synonyms: [net profit, earnings, profitability]
+    maps_to:
+      kind: not_a_metric
+      reason: No cost, overhead or tax data in the governed layer.
+      alternative:
+        metric: historical_clv_sek
+        note: Revenue-based customer value only. Profit questions go to finance.
+
+  - term: revenue
+    definition: >
+      Total net sales. Gold has net revenue per order (fct_orders.net_revenue_sek) but there
+      is no certified revenue metric yet.
+    synonyms: [sales, total revenue, net revenue, turnover, gmv]
+    maps_to:
+      kind: not_a_metric
+      reason: No certified revenue metric yet (open gap; proposal for finance to add net_revenue_sek).
+      alternative:
+        metric: historical_clv_sek
+        note: Per-customer revenue only. Do not sum or hand-compute revenue; propose the metric instead.
+
+  - term: signups
+    definition: Count of account registrations. Not a governed metric.
+    synonyms: [registrations, sign-ups, new accounts, new users]
+    maps_to:
+      kind: not_a_metric
+      reason: No certified registration metric; "new customers" means first purchase, not signup.
+      alternative:
+        metric: new_customers
+        note: >
+          First purchases, not registrations. For a signup view, group a customer metric by
+          customer__signup_date and say it is a proxy.
+
+  - term: churn rate
+    definition: Share of customers who stopped buying over a period. Not a governed metric.
+    synonyms: [attrition rate, customer churn rate]
+    maps_to:
+      kind: not_a_metric
+      reason: No churn definition with a period denominator exists; only a 180-day at-risk snapshot.
+      alternative:
+        metric: at_risk_customers
+        note: A count of customers with no order in 180+ days, not a rate. Retention rates are the closest rate.
+
+  - term: sessions
+    definition: Website visits. Not modelled in gold.
+    synonyms: [visits, traffic, page views, conversion rate]
+    maps_to:
+      kind: not_a_metric
+      reason: Web events are only in staging; no governed session or conversion model.
+      alternative:
+        dimension: customer__traffic_source
+        note: Only the signup channel is governed, not visit volumes.

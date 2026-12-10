@@ -89,6 +89,20 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   compares hand-written gold SQL with MetricFlow's SQL for Jan–Jun 2025 as `ai-reader`, after
   dry-running both. CI runs it with `--target ci` on the PR's own `ci_pr_<N>_gold`.
 
+## Agent context (`context/`)
+
+- `glossary.yml` (terms → metric, dimension, dimension value or `not_a_metric` with the nearest
+  governed alternative), `verified_queries.yml` (question → structured `mf query`) and
+  `policies.yml` (PII rules, minimum group size 10, consent) are hand-written.
+- `context.json` is generated: after changing models, metrics or `context/*.yml`, run
+  `cd dbt && uv run dbt parse && cd .. && uv run python scripts/build_context.py` and commit it.
+  Never edit it by hand. It holds gold models only and no SQL, dataset names or timestamps.
+- `build_context.py` fails if a certified metric has no glossary entry or verified query, if a
+  reference doesn't exist, or if a synonym maps to two targets. CI runs it with `--check`.
+- When answering a metric question, resolve words through the glossary, prefer a verified query,
+  and apply `policies.yml` (suppress groups under 10 customers; audience counts use
+  `reachable_customers` only).
+
 ## PII salt
 
 - Direct identifiers go only to `models/restricted_pii/`. Everywhere else, use the pseudonymous
@@ -115,6 +129,8 @@ uv run python scripts/dry_run.py path/to/query.sql
 uv run python scripts/check_pii_meta.py dbt/target/manifest.json   # after parse/build
 cd dbt && uv run mf validate-configs          # semantic layer
 uv run python scripts/kpi_checks.py           # gold SQL vs MetricFlow, as ai-reader
+uv run python scripts/build_context.py        # regenerate context/context.json (after dbt parse)
+uv run python scripts/check_verified_queries.py   # compile + dry-run each verified query
 uv run pytest scripts
 uv run pre-commit run --all-files
 ```
@@ -127,9 +143,11 @@ uv run pre-commit run --all-files
 - `.claude/hooks/lint_sql.py` (PostToolUse, Edit|Write): runs sqlfluff on changed `.sql` files.
 - `scripts/check_pii_meta.py`: fails if a staging/silver/gold column lacks a valid `meta.pii`, or
   a gold column is `direct`.
-- CI (`.github/workflows/ci.yml`): pre-commit, pytest, sqlfluff, `dbt build` from the public
+- CI (`.github/workflows/ci.yml`): pre-commit, pytest, `dbt parse` + `build_context.py --check`
+  (before GCP auth, so forks get it too), sqlfluff, `dbt build` from the public
   thelook dataset into `ci_pr_<N>_*` (with `PII_SALT` from the secret), the `meta.pii` gate,
-  `scripts/kpi_checks.py --target ci` (gold SQL vs MetricFlow on `ci_pr_<N>_gold`), then
+  `scripts/kpi_checks.py --target ci` (gold SQL vs MetricFlow on `ci_pr_<N>_gold`),
+  `check_verified_queries.py --target ci`, then
   `scripts/drop_ci_datasets.py`, which deletes only that PR's datasets.
 
 ## Proving ai-reader can't read PII (for the user to run)
