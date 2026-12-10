@@ -40,9 +40,9 @@ def mf_args(
     return args
 
 
-def explain(args: Sequence[str]) -> str:
-    """The SQL `mf query <args>` would run, with DBT_TARGET=ai."""
-    env = {**os.environ, "DBT_TARGET": "ai"}
+def explain(args: Sequence[str], target: str = "ai") -> str:
+    """The SQL `mf query <args>` would run, for the dbt target (default ai)."""
+    env = {**os.environ, "DBT_TARGET": target}
     proc = subprocess.run(
         ["mf", "query", *args, "--explain"],
         cwd=config.DBT_DIR,

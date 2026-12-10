@@ -1,0 +1,87 @@
+# Nightly: rebuild the ccl_* layers, export the certified marts, reconcile and check parity.
+#
+# Runs as github-nightly through Workload Identity Federation (scripts/setup_wif.sh). That
+# service account can be assumed only by this workflow on refs/heads/main, and holds no
+# data roles itself: the dev dbt target impersonates dbt-runner (build, export) and the
+# checks impersonate ai-reader. PR runs use github-ci, which can't read any ccl_* dataset.
+#
+# The project is a BigQuery sandbox (tables expire after 60 days): dbt build re-creates the
+# layer tables and the export pushes each mart's expiry out, so running nightly keeps them.
+name: nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for Workload Identity Federation
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  DBT_TARGET: dev
+  PII_SALT: ${{ secrets.PII_SALT }}
+  DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+
+jobs:
+  nightly:
+    # The WIF binding only accepts nightly.yml on main; this makes other refs skip cleanly.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups --locked
+
+      - name: Authenticate to Google Cloud (WIF, github-nightly)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_NIGHTLY_SERVICE_ACCOUNT }}
+
+      - name: dbt deps
+        working-directory: dbt
+        run: uv run dbt deps
+
+      - name: dbt build (ccl_*, as dbt-runner)
+        working-directory: dbt
+        run: uv run dbt build
+
+      - name: meta.pii gate
+        run: uv run python scripts/check_pii_meta.py dbt/target/manifest.json
+
+      # Saved queries -> ccl_certified_metrics.<name> with load jobs (no DML), suppressed
+      # for groups under 10 customers, stamped with metric_version (this commit) and
+      # exported_at.
+      - name: Export certified metrics
+        run: uv run python scripts/export_certified_metrics.py
+
+      - name: KPI reconciliation (gold SQL vs MetricFlow, as ai-reader)
+        run: uv run python scripts/kpi_checks.py
+
+      # Same questions through the MCP server's query_metric and from the marts.
+      - name: Parity (MCP server vs marts)
+        run: uv run python scripts/parity.py
+
+      # context.json depends only on code, so this checks it is current and valid; it is
+      # regenerated and committed in PRs, not here.
+      - name: Context build
+        run: uv run python scripts/build_context.py --check
+
+      - name: Upload parity report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: parity-results
+          path: docs/parity-results.md
+          if-no-files-found: warn

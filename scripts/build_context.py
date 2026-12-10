@@ -43,6 +43,8 @@ CONTEXT = ROOT / "context"
 PROJECT = "customer_context"
 CONTEXT_LAYERS = ("gold",)
 TIME_GRAINS = ("day", "week", "month", "quarter", "year")
+VALUE_TYPES = ("count", "ratio", "amount")
+MART_DATASET = "ccl_certified_metrics"
 GLOSSARY_KINDS = ("metric", "dimension", "dimension_value", "not_a_metric")
 
 # Anything shaped like the salt (64 hex chars, what `openssl rand -hex 32` makes) or a
@@ -185,6 +187,7 @@ def metrics(semantic_manifest: Mapping[str, Any]) -> list[dict]:
             "type": m["type"],
             "description": (m.get("description") or "").strip(),
             "certified": meta.get("certified") is True,
+            "value_type": meta.get("value_type"),
             "owner": meta.get("owner"),
             "steward": meta.get("steward"),
             "synonyms": sorted(meta.get("synonyms") or []),
@@ -203,6 +206,37 @@ def metrics(semantic_manifest: Mapping[str, Any]) -> list[dict]:
             entry["input_metrics"] = sorted(i["name"] for i in params["metrics"])
         out.append(entry)
     return sorted(out, key=lambda e: e["name"])
+
+
+# -- saved queries (dashboard marts) --------------------------------------------------------
+
+_TIME_DIM = re.compile(r"TimeDimension\(\s*'([a-z0-9_]+)'\s*,\s*'([a-z]+)'\s*\)")
+_DIM = re.compile(r"Dimension\(\s*'([a-z0-9_]+)'\s*\)")
+
+
+def _group_by_name(item: str) -> str:
+    m = _TIME_DIM.fullmatch(item.strip())
+    if m:
+        return f"{m.group(1)}__{m.group(2)}"
+    m = _DIM.fullmatch(item.strip())
+    return m.group(1) if m else item
+
+
+def saved_queries(semantic_manifest: Mapping[str, Any]) -> list[dict]:
+    out = []
+    for sq in semantic_manifest.get("saved_queries", []):
+        params = sq.get("query_params") or {}
+        out.append(
+            {
+                "name": sq["name"],
+                "label": sq.get("label"),
+                "description": (sq.get("description") or "").strip(),
+                "metrics": list(params.get("metrics") or []),
+                "group_by": [_group_by_name(g) for g in params.get("group_by") or []],
+                "mart": f"{MART_DATASET}.{sq['name']}",
+            }
+        )
+    return sorted(out, key=lambda q: q["name"])
 
 
 # -- verified queries ------------------------------------------------------------------------
@@ -391,6 +425,12 @@ def validate(
     for name in sorted(certified - queried):
         problems.append(f"certified metric {name}: no verified query uses it")
 
+    for m in metric_list:
+        if m.get("value_type") not in VALUE_TYPES:
+            problems.append(
+                f"metric {m['name']}: config.meta.value_type must be one of {list(VALUE_TYPES)}"
+            )
+
     # Policies
     groups = policies.get("min_group_size") or {}
     if not isinstance(groups.get("threshold"), int) or groups["threshold"] < 1:
@@ -434,6 +474,19 @@ def build(
     policies = _without_version(policies_doc)
 
     problems = validate(glossary, queries, policies, metric_list, dim_list)
+    marts = saved_queries(semantic_manifest)
+    companions = (policies.get("min_group_size") or {}).get("companion_counts") or {}
+    for sq in marts:
+        for name in sq["metrics"]:
+            companion = companions.get(name)
+            if companion is None:
+                problems.append(
+                    f"saved query {sq['name']}: {name} has no companion count"
+                )
+            elif companion not in sq["metrics"]:
+                problems.append(
+                    f"saved query {sq['name']}: {name} needs its companion {companion}"
+                )
     index, _ = term_index(glossary, metric_list)
     context = {
         "version": 1,
@@ -448,6 +501,7 @@ def build(
         "dimensions": dim_list,
         "models": models,
         "glossary": glossary,
+        "saved_queries": marts,
         "term_index": index,
         "verified_queries": [
             {**q, "mf_command": mf_command(q)}

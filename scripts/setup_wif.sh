@@ -10,7 +10,14 @@
 #   - WIF pool "github" + OIDC provider "github-actions" that only accepts tokens from
 #     the GitHub repo Surendra-thota1640/customer-context-layer
 #   - roles/iam.workloadIdentityUser on the SA for that repo only
-# Then prints the values to store as GitHub secrets (WIF_PROVIDER, WIF_SERVICE_ACCOUNT).
+#   - service account github-nightly for .github/workflows/nightly.yml: no data roles of its
+#     own, only roles/iam.serviceAccountTokenCreator on dbt-runner (dbt build, export to
+#     ccl_certified_metrics) and on ai-reader (kpi_checks, parity through the MCP server).
+#     It can be assumed only by the nightly workflow on refs/heads/main of this repo (the
+#     provider's attribute.nightly is 'main' only for that workflow_ref), never by PR runs,
+#     which keep the PII isolation of github-ci.
+# Then prints the values to store as GitHub secrets (WIF_PROVIDER, WIF_SERVICE_ACCOUNT,
+# WIF_NIGHTLY_SERVICE_ACCOUNT).
 #
 # Usage: scripts/setup_wif.sh          (needs gcloud logged in as a project owner/IAM admin)
 #
@@ -27,9 +34,14 @@ GITHUB_REPO="Surendra-thota1640/customer-context-layer"
 GITHUB_REPO_ID="1490359266"
 GITHUB_OWNER_ID="58666159"
 SA_ROLES=(roles/bigquery.jobUser roles/bigquery.user)
+NIGHTLY_SA_NAME="${NIGHTLY_SA_NAME:-github-nightly}"
+NIGHTLY_WORKFLOW_REF="${GITHUB_REPO}/.github/workflows/nightly.yml@refs/heads/main"
+# Service accounts github-nightly may impersonate (they hold the data roles).
+NIGHTLY_IMPERSONATES=(dbt-runner ai-reader)
 APIS=(iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com)
 
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+NIGHTLY_SA_EMAIL="${NIGHTLY_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 log() { printf '==> %s\n' "$*"; }
 
 # Retry a command a few times: IAM is eventually consistent right after creating an SA.
@@ -77,7 +89,8 @@ fi
 
 ATTRIBUTE_MAPPING="google.subject=assertion.sub,attribute.repository=assertion.repository,\
 attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id,\
-attribute.ref=assertion.ref"
+attribute.ref=assertion.ref,\
+attribute.nightly=assertion.workflow_ref == '${NIGHTLY_WORKFLOW_REF}' ? 'main' : 'no'"
 ATTRIBUTE_CONDITION="assertion.repository == '${GITHUB_REPO}' \
 && assertion.repository_id == '${GITHUB_REPO_ID}' \
 && assertion.repository_owner_id == '${GITHUB_OWNER_ID}'"
@@ -104,14 +117,38 @@ log "Granting roles/iam.workloadIdentityUser on ${SA_EMAIL} to ${MEMBER}"
 retry gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" --project "$PROJECT_ID" \
   --role roles/iam.workloadIdentityUser --member "$MEMBER" --quiet >/dev/null
 
+# --- Nightly service account (nightly.yml on main only) --------------------------------
+if gcloud iam service-accounts describe "$NIGHTLY_SA_EMAIL" --project "$PROJECT_ID" >/dev/null 2>&1; then
+  log "Service account exists: ${NIGHTLY_SA_EMAIL}"
+else
+  log "Creating service account ${NIGHTLY_SA_EMAIL}"
+  gcloud iam service-accounts create "$NIGHTLY_SA_NAME" --project "$PROJECT_ID" \
+    --display-name "GitHub Actions nightly" \
+    --description "nightly.yml on main in ${GITHUB_REPO}: impersonates dbt-runner and ai-reader"
+fi
+
+for target in "${NIGHTLY_IMPERSONATES[@]}"; do
+  target_email="${target}@${PROJECT_ID}.iam.gserviceaccount.com"
+  log "Granting roles/iam.serviceAccountTokenCreator on ${target_email} to ${NIGHTLY_SA_EMAIL}"
+  retry gcloud iam service-accounts add-iam-policy-binding "$target_email" --project "$PROJECT_ID" \
+    --role roles/iam.serviceAccountTokenCreator --member "serviceAccount:${NIGHTLY_SA_EMAIL}" \
+    --quiet >/dev/null
+done
+
+NIGHTLY_MEMBER="principalSet://iam.googleapis.com/${POOL_NAME}/attribute.nightly/main"
+log "Granting roles/iam.workloadIdentityUser on ${NIGHTLY_SA_EMAIL} to ${NIGHTLY_MEMBER}"
+retry gcloud iam service-accounts add-iam-policy-binding "$NIGHTLY_SA_EMAIL" --project "$PROJECT_ID" \
+  --role roles/iam.workloadIdentityUser --member "$NIGHTLY_MEMBER" --quiet >/dev/null
+
 PROVIDER_NAME="${POOL_NAME}/providers/${PROVIDER_ID}"
 cat <<EOF
 
 Done. Add these as GitHub Actions secrets in ${GITHUB_REPO}
 (Settings > Secrets and variables > Actions > New repository secret):
 
-  WIF_PROVIDER         ${PROVIDER_NAME}
-  WIF_SERVICE_ACCOUNT  ${SA_EMAIL}
+  WIF_PROVIDER                 ${PROVIDER_NAME}
+  WIF_SERVICE_ACCOUNT          ${SA_EMAIL}
+  WIF_NIGHTLY_SERVICE_ACCOUNT  ${NIGHTLY_SA_EMAIL}
 
 Use them with google-github-actions/auth (the job needs "permissions: id-token: write"):
 

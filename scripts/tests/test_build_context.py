@@ -79,6 +79,7 @@ def _metric(name: str, measure: str, certified: bool = True, synonyms=()) -> dic
         "config": {
             "meta": {
                 "certified": certified,
+                "value_type": "count",
                 "owner": "growth",
                 "steward": "analytics-engineering",
                 "synonyms": list(synonyms),
@@ -135,7 +136,9 @@ def _semantic_manifest() -> dict:
                     },
                     "denominator": {"name": "customers", "filter": None},
                 },
-                "config": {"meta": {"certified": False, "synonyms": []}},
+                "config": {
+                    "meta": {"certified": False, "value_type": "ratio", "synonyms": []}
+                },
             },
         ],
     }
@@ -476,3 +479,52 @@ def test_check_all_dry_runs_each_query_and_reports_failures() -> None:
     assert [qid for qid, err in results if err] == ["uk-reach"]
     assert seen[0] == bc.mf_args(_queries()["queries"][0])
     assert all(c.kwargs["job_config"].dry_run for c in client.query.call_args_list)
+
+
+def test_metric_without_value_type_fails() -> None:
+    sm = _semantic_manifest()
+    del sm["metrics"][0]["config"]["meta"]["value_type"]
+    assert any("value_type" in p for p in _problems(semantic_manifest=sm))
+
+
+def _with_saved_query(metrics: list[str]) -> dict:
+    sm = _semantic_manifest()
+    sm["saved_queries"] = [
+        {
+            "name": "kpis",
+            "label": "KPIs",
+            "description": "d",
+            "query_params": {
+                "metrics": metrics,
+                "group_by": [
+                    "TimeDimension('metric_time', 'month')",
+                    "Dimension('customer__country')",
+                ],
+            },
+        }
+    ]
+    return sm
+
+
+def test_saved_queries_are_listed_with_mart_and_mf_group_by_names() -> None:
+    context, problems = _build(semantic_manifest=_with_saved_query(["customers"]))
+    assert problems == []
+    assert context["saved_queries"] == [
+        {
+            "name": "kpis",
+            "label": "KPIs",
+            "description": "d",
+            "metrics": ["customers"],
+            "group_by": ["metric_time__month", "customer__country"],
+            "mart": "ccl_certified_metrics.kpis",
+        }
+    ]
+
+
+def test_saved_query_missing_a_companion_fails() -> None:
+    p = _policies()
+    p["min_group_size"]["companion_counts"]["customers"] = "reachable"
+    problems = _problems(
+        semantic_manifest=_with_saved_query(["customers"]), policies_doc=p
+    )
+    assert any("needs its companion reachable" in x for x in problems)

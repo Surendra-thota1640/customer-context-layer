@@ -29,6 +29,12 @@ Skip this section only if no metric's value or meaning can change.
 - [ ] **Downstream impact.** Dashboards, saved queries, agent prompts or docs that use the metric are listed or updated. Say whether historical values move.
 - [ ] **Shared rules.** Any change to a shared rule (valid order = not Cancelled, net revenue excludes Cancelled and Returned items, the USDSEK rate, `as_of_date`) is called out here, since it affects several owners' metrics.
 
+## Dashboard marts
+
+- [ ] A metric added to a saved query (`dbt/models/semantic/saved_queries.yml`) brings its companion count, and every metric has `config.meta.value_type`.
+- [ ] `uv run python scripts/export_certified_metrics.py --no-load` passes; if marts change shape, dashboards using them are updated.
+- [ ] After an export, `uv run python scripts/parity.py` passes (the nightly job runs both).
+
 ## Agent context
 
 - [ ] A new or renamed certified metric has a `context/glossary.yml` entry and at least one `context/verified_queries.yml` query.

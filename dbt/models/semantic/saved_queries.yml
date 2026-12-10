@@ -1,0 +1,106 @@
+version: 2
+
+# Dashboard saved queries. scripts/export_certified_metrics.py runs each one nightly and
+# loads it into ccl_certified_metrics.<name>, suppressing cells under the minimum group
+# size with the companion counts from context/policies.yml (so each query also lists the
+# companions its metrics need). Owner: analytics-engineering; metric owners own the
+# definitions in metrics/*.yml.
+#
+# metric_time means different dates for different metrics (order date, first order date,
+# cohort month, signup date, last order date): read each metric's description.
+
+saved_queries:
+  - name: kpis_by_month
+    label: Customer KPIs by month
+    description: >
+      All certified customer metrics by calendar month, plus the companion counts used for
+      suppression (ordering_customers, retention_cohort_size_m1/m3/m6).
+    query_params:
+      metrics:
+        - active_customers
+        - new_customers
+        - returning_customers
+        - repeat_purchase_rate
+        - retention_rate_m1
+        - retention_rate_m3
+        - retention_rate_m6
+        - purchase_frequency
+        - avg_days_between_orders
+        - historical_clv_sek
+        - at_risk_customers
+        - reachable_customers
+        - ordering_customers
+        - retention_cohort_size_m1
+        - retention_cohort_size_m3
+        - retention_cohort_size_m6
+      group_by:
+        - "TimeDimension('metric_time', 'month')"
+    config:
+      meta:
+        owner: analytics-engineering
+        mart: ccl_certified_metrics.kpis_by_month
+
+  - name: kpis_by_country
+    label: Customer KPIs by month and country
+    description: >
+      Acquisition, activity, frequency, value and reachability by calendar month and
+      customer country.
+    query_params:
+      metrics:
+        - active_customers
+        - new_customers
+        - returning_customers
+        - purchase_frequency
+        - historical_clv_sek
+        - reachable_customers
+        - ordering_customers
+      group_by:
+        - "TimeDimension('metric_time', 'month')"
+        - "Dimension('customer__country')"
+    config:
+      meta:
+        owner: analytics-engineering
+        mart: ccl_certified_metrics.kpis_by_country
+
+  - name: kpis_by_traffic_source
+    label: Customer KPIs by month and acquisition channel
+    description: >
+      Acquisition, activity, frequency, value, reachability and month-1 retention by
+      calendar month and the channel the customer signed up through.
+    query_params:
+      metrics:
+        - active_customers
+        - new_customers
+        - returning_customers
+        - purchase_frequency
+        - historical_clv_sek
+        - reachable_customers
+        - retention_rate_m1
+        - ordering_customers
+        - retention_cohort_size_m1
+      group_by:
+        - "TimeDimension('metric_time', 'month')"
+        - "Dimension('customer__traffic_source')"
+    config:
+      meta:
+        owner: analytics-engineering
+        mart: ccl_certified_metrics.kpis_by_traffic_source
+
+  - name: kpis_by_rfm_segment
+    label: Customer KPIs by RFM segment (snapshot)
+    description: >
+      Current snapshot (as of the build day) by rfm_segment: customers with orders,
+      repeat rate, value, at-risk and reachable counts. No time dimension.
+    query_params:
+      metrics:
+        - ordering_customers
+        - repeat_purchase_rate
+        - historical_clv_sek
+        - at_risk_customers
+        - reachable_customers
+      group_by:
+        - "Dimension('customer__rfm_segment')"
+    config:
+      meta:
+        owner: analytics-engineering
+        mart: ccl_certified_metrics.kpis_by_rfm_segment

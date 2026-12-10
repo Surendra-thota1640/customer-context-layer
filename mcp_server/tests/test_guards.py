@@ -372,6 +372,13 @@ def test_metric_cells_under_threshold_are_suppressed() -> None:
     assert [r["clv"] for r in rows] == [1200.0, SUPPRESSED, SUPPRESSED, 5.0]
 
 
+def test_empty_metric_cells_are_left_empty_not_suppressed() -> None:
+    rows = [{"rate": None, "denominator": None}, {"rate": 0.2, "denominator": None}]
+    n = guards.suppress_metric_cells(rows, ["rate"], {"rate": "denominator"}, 10)
+    assert n == 1
+    assert [r["rate"] for r in rows] == [None, SUPPRESSED]
+
+
 def test_a_metric_that_is_another_metrics_companion_is_handled() -> None:
     rows = [{"active": 4, "freq": 1.2}, {"active": 50, "freq": 1.1}]
     n = guards.suppress_metric_cells(

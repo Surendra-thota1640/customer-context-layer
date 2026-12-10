@@ -41,6 +41,13 @@
 /scripts/build_context.py                       @Surendra-thota1640
 /scripts/check_verified_queries.py              @Surendra-thota1640
 
+# Dashboard saved queries, mart export, parity and the nightly job (intended:
+# @<org>/analytics-engineering)
+/dbt/models/semantic/saved_queries.yml          @Surendra-thota1640
+/scripts/export_certified_metrics.py            @Surendra-thota1640
+/scripts/parity.py                              @Surendra-thota1640
+/docs/parity-results.md                         @Surendra-thota1640
+
 # MCP server and its guardrails (intended: @<org>/analytics-engineering)
 /mcp_server/                                    @Surendra-thota1640
 /Makefile                                       @Surendra-thota1640
