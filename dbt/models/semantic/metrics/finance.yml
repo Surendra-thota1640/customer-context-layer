@@ -19,6 +19,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: amount
         owner: finance
         steward: analytics-engineering
         synonyms: [customer lifetime value, CLV, LTV, lifetime value, average customer value, revenue per customer]

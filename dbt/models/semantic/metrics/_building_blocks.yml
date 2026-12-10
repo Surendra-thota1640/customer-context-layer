@@ -15,6 +15,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [order count, number of orders]
@@ -30,6 +31,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [buyers, purchasers]
@@ -45,6 +47,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [customers with two or more orders]
@@ -60,6 +63,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [cohort size]
@@ -78,6 +82,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [month 1 cohort size]
@@ -96,6 +101,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [month 3 cohort size]
@@ -114,6 +120,7 @@ metrics:
     config:
       meta:
         certified: false
+        value_type: count
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [month 6 cohort size]

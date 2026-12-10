@@ -381,7 +381,8 @@ def suppress_metric_cells(
 ) -> int:
     """In place: replace each metric value whose companion count is under threshold.
 
-    Returns the number of cells suppressed. A missing companion value counts as 0.
+    Returns the number of cells suppressed. A missing companion value counts as 0; an
+    empty (NULL) metric value is left as it is, since there is nothing to hide.
     """
     suppressed = 0
     for row in rows:
@@ -389,8 +390,11 @@ def suppress_metric_cells(
         small = [
             metric
             for metric in metrics
-            if not isinstance(row.get(companions[metric]), (int, float))
-            or row[companions[metric]] < threshold
+            if row.get(metric) is not None  # nothing to hide in an empty cell
+            and (
+                not isinstance(row.get(companions[metric]), (int, float))
+                or row[companions[metric]] < threshold
+            )
         ]
         for metric in small:
             row[metric] = SUPPRESSED

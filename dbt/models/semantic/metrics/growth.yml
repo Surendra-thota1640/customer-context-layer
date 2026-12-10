@@ -18,6 +18,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: count
         owner: growth
         steward: analytics-engineering
         synonyms: [active buyers, purchasing customers, customers who ordered, MAC]
@@ -35,6 +36,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: count
         owner: growth
         steward: analytics-engineering
         synonyms: [first-time customers, acquired customers, first-time buyers, acquisitions]
@@ -52,6 +54,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: count
         owner: growth
         steward: analytics-engineering
         synonyms: [repeat customers in period, existing customers who ordered, repeat buyers]
@@ -71,6 +74,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: ratio
         owner: growth
         steward: analytics-engineering
         synonyms: [repeat rate, repurchase rate, repeat customer rate]
@@ -101,6 +105,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: ratio
         owner: growth
         steward: analytics-engineering
         synonyms: [M1 retention, month one retention, 30-day retention, first-month retention]
@@ -130,6 +135,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: ratio
         owner: growth
         steward: analytics-engineering
         synonyms: [M3 retention, month three retention, 90-day retention, quarter retention]
@@ -159,6 +165,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: ratio
         owner: growth
         steward: analytics-engineering
         synonyms: [M6 retention, month six retention, 180-day retention, half-year retention]
@@ -177,6 +184,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: ratio
         owner: growth
         steward: analytics-engineering
         synonyms: [orders per customer, order frequency, purchases per customer]
@@ -194,6 +202,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: amount
         owner: growth
         steward: analytics-engineering
         synonyms: [inter-purchase time, time between purchases, purchase interval, reorder cycle]
@@ -212,6 +221,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: count
         owner: growth
         steward: analytics-engineering
         synonyms: [churn risk, lapsed customers, dormant customers, inactive customers, no order in 180 days]

@@ -679,7 +679,8 @@
         "customers who ordered",
         "purchasing customers"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -697,7 +698,8 @@
         "lapsed customers",
         "no order in 180 days"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -714,7 +716,8 @@
         "reorder cycle",
         "time between purchases"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "amount"
     },
     {
       "certified": false,
@@ -728,7 +731,8 @@
       "synonyms": [
         "cohort size"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -747,7 +751,8 @@
         "lifetime value",
         "revenue per customer"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "amount"
     },
     {
       "certified": true,
@@ -764,7 +769,8 @@
         "first-time buyers",
         "first-time customers"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": false,
@@ -779,7 +785,8 @@
         "buyers",
         "purchasers"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -804,7 +811,8 @@
         "orders per customer",
         "purchases per customer"
       ],
-      "type": "ratio"
+      "type": "ratio",
+      "value_type": "ratio"
     },
     {
       "certified": true,
@@ -822,7 +830,8 @@
         "marketable customers",
         "opted-in customers"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": false,
@@ -836,7 +845,8 @@
       "synonyms": [
         "customers with two or more orders"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -861,7 +871,8 @@
         "repeat rate",
         "repurchase rate"
       ],
-      "type": "ratio"
+      "type": "ratio",
+      "value_type": "ratio"
     },
     {
       "certified": false,
@@ -877,7 +888,8 @@
       "synonyms": [
         "month 1 cohort size"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": false,
@@ -893,7 +905,8 @@
       "synonyms": [
         "month 3 cohort size"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": false,
@@ -909,7 +922,8 @@
       "synonyms": [
         "month 6 cohort size"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": true,
@@ -939,7 +953,8 @@
         "first-month retention",
         "month one retention"
       ],
-      "type": "ratio"
+      "type": "ratio",
+      "value_type": "ratio"
     },
     {
       "certified": true,
@@ -969,7 +984,8 @@
         "month three retention",
         "quarter retention"
       ],
-      "type": "ratio"
+      "type": "ratio",
+      "value_type": "ratio"
     },
     {
       "certified": true,
@@ -999,7 +1015,8 @@
         "half-year retention",
         "month six retention"
       ],
-      "type": "ratio"
+      "type": "ratio",
+      "value_type": "ratio"
     },
     {
       "certified": true,
@@ -1015,7 +1032,8 @@
         "repeat buyers",
         "repeat customers in period"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     },
     {
       "certified": false,
@@ -1030,7 +1048,8 @@
         "number of orders",
         "order count"
       ],
-      "type": "simple"
+      "type": "simple",
+      "value_type": "count"
     }
   ],
   "models": [
@@ -1451,6 +1470,91 @@
       "summary": "Answer from gold and certified metrics only. Never return anything that identifies a person.\n"
     }
   },
+  "saved_queries": [
+    {
+      "description": "Acquisition, activity, frequency, value and reachability by calendar month and customer country.",
+      "group_by": [
+        "metric_time__month",
+        "customer__country"
+      ],
+      "label": "Customer KPIs by month and country",
+      "mart": "ccl_certified_metrics.kpis_by_country",
+      "metrics": [
+        "active_customers",
+        "new_customers",
+        "returning_customers",
+        "purchase_frequency",
+        "historical_clv_sek",
+        "reachable_customers",
+        "ordering_customers"
+      ],
+      "name": "kpis_by_country"
+    },
+    {
+      "description": "All certified customer metrics by calendar month, plus the companion counts used for suppression (ordering_customers, retention_cohort_size_m1/m3/m6).",
+      "group_by": [
+        "metric_time__month"
+      ],
+      "label": "Customer KPIs by month",
+      "mart": "ccl_certified_metrics.kpis_by_month",
+      "metrics": [
+        "active_customers",
+        "new_customers",
+        "returning_customers",
+        "repeat_purchase_rate",
+        "retention_rate_m1",
+        "retention_rate_m3",
+        "retention_rate_m6",
+        "purchase_frequency",
+        "avg_days_between_orders",
+        "historical_clv_sek",
+        "at_risk_customers",
+        "reachable_customers",
+        "ordering_customers",
+        "retention_cohort_size_m1",
+        "retention_cohort_size_m3",
+        "retention_cohort_size_m6"
+      ],
+      "name": "kpis_by_month"
+    },
+    {
+      "description": "Current snapshot (as of the build day) by rfm_segment: customers with orders, repeat rate, value, at-risk and reachable counts. No time dimension.",
+      "group_by": [
+        "customer__rfm_segment"
+      ],
+      "label": "Customer KPIs by RFM segment (snapshot)",
+      "mart": "ccl_certified_metrics.kpis_by_rfm_segment",
+      "metrics": [
+        "ordering_customers",
+        "repeat_purchase_rate",
+        "historical_clv_sek",
+        "at_risk_customers",
+        "reachable_customers"
+      ],
+      "name": "kpis_by_rfm_segment"
+    },
+    {
+      "description": "Acquisition, activity, frequency, value, reachability and month-1 retention by calendar month and the channel the customer signed up through.",
+      "group_by": [
+        "metric_time__month",
+        "customer__traffic_source"
+      ],
+      "label": "Customer KPIs by month and acquisition channel",
+      "mart": "ccl_certified_metrics.kpis_by_traffic_source",
+      "metrics": [
+        "active_customers",
+        "new_customers",
+        "returning_customers",
+        "purchase_frequency",
+        "historical_clv_sek",
+        "reachable_customers",
+        "retention_rate_m1",
+        "ordering_customers",
+        "retention_cohort_size_m1"
+      ],
+      "name": "kpis_by_traffic_source"
+    }
+  ],
   "term_index": {
     "180-day retention": "metric:retention_rate_m6",
     "3-month retention": "metric:retention_rate_m3",

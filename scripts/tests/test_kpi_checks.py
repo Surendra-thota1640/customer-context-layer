@@ -209,6 +209,7 @@ def test_metric_governance_fields(file_name: str, metric: dict) -> None:
     assert isinstance(meta["certified"], bool)
     assert meta["owner"] == FILE_OWNERS[file_name]
     assert meta["steward"] == "analytics-engineering"
+    assert meta["value_type"] in {"count", "ratio", "amount"}
     assert meta["synonyms"] and all(isinstance(s, str) for s in meta["synonyms"])
     if meta["certified"]:
         assert "Caveat" in metric["description"]

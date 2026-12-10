@@ -12,7 +12,9 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
    ([ADR 0001](docs/adr/0001-pii-protected-by-permissions-not-prompts.md)): `ai-reader` and
    `github-ci` have no grant on it. The PreToolUse hook and `scripts/dry_run.py` also refuse it.
 2. **No DML or DDL.** No `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `CREATE`, `ALTER` or
-   `DROP` by hand. Only dbt models write data, through `dbt build`/`dbt run`. `dry_run.py` rejects
+   `DROP` by hand. Only dbt models write data, through `dbt build`/`dbt run`, plus one
+   exception: `scripts/export_certified_metrics.py` replaces `ccl_certified_metrics.<saved query>`
+   with load jobs (`WRITE_TRUNCATE`), never DML. `dry_run.py` rejects
    any statement BigQuery does not parse as `SELECT`, and the hook blocks DML in `bq query`.
 3. **Dry-run every query before running it**, including ad-hoc SQL, compiled dbt SQL and
    `mf query --explain` output:
@@ -45,11 +47,15 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   | `ccl_gold` | `dim_customers` (with lifecycle and RFM fields), `dim_products`, `fct_orders`, `fct_order_items`, `fct_customer_cohort_months`; contracts, keyed by `customer_key` | dbt |
   | `ccl_restricted_pii` | `customers_pii`: direct identifiers by `user_id`/`customer_key`. **Off limits** (rule 1) | dbt (`dbt-runner`) |
   | `ccl_semantic` | `metricflow_time_spine` (semantic models and metrics are YAML over gold) | dbt |
-  | `ccl_certified_metrics` | Certified metric outputs | dbt |
+  | `ccl_certified_metrics` | Dashboard marts, one per saved query (`kpis_by_month`, `kpis_by_country`, `kpis_by_traffic_source`, `kpis_by_rfm_segment`), suppressed for groups under 10 | `export_certified_metrics.py` (load jobs, as `dbt-runner`) |
   | `ccl_audit` | Audit records | not dbt |
 
 - Service accounts: `dbt-runner` builds models; `ai-reader` gives agents read access with no PII;
-  `github-ci` runs CI through Workload Identity Federation (`scripts/setup_wif.sh`).
+  `github-ci` runs CI through Workload Identity Federation (`scripts/setup_wif.sh`);
+  `github-nightly` runs `.github/workflows/nightly.yml` on main only and impersonates `dbt-runner`
+  and `ai-reader` (no data roles of its own).
+- The project is a BigQuery sandbox: tables expire after 60 days and there is no DML. The nightly
+  build re-creates the layer tables and the export pushes each mart's expiry out 59 days.
 
 ## dbt
 
@@ -88,6 +94,21 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 - Every certified metric must have a check in `scripts/kpi_checks.py` (pytest enforces this). It
   compares hand-written gold SQL with MetricFlow's SQL for Jan–Jun 2025 as `ai-reader`, after
   dry-running both. CI runs it with `--target ci` on the PR's own `ci_pr_<N>_gold`.
+
+## Certified marts and nightly
+
+- Saved queries: `dbt/models/semantic/saved_queries.yml`. Each lists the companion counts its
+  metrics need (`build_context.py` checks), and every metric declares `config.meta.value_type`
+  (count, ratio or amount).
+- `scripts/export_certified_metrics.py`: `mf query --saved-query --explain`, guards and dry run,
+  then runs that SQL as `dbt-runner`, suppresses cells under 10 (NULL, listed in
+  `suppressed_metrics`), adds `metric_version` (git SHA) and `exported_at`, and loads
+  `ccl_certified_metrics.<name>`. `--no-load` does everything but the load.
+- `scripts/parity.py`: the same questions through the MCP server's `query_metric` and from the
+  marts (Jan–Jun 2025); counts exact, ratios 0.0001, amounts 0.01; writes
+  `docs/parity-results.md`. Run it right after an export.
+- `nightly.yml` (03:00 UTC, main): dbt build, `meta.pii` gate, export, `kpi_checks`, parity,
+  `build_context --check`; uploads the parity report as an artifact.
 
 ## Agent context (`context/`)
 
@@ -146,6 +167,8 @@ uv run python scripts/kpi_checks.py           # gold SQL vs MetricFlow, as ai-re
 uv run python scripts/build_context.py        # regenerate context/context.json (after dbt parse)
 uv run python scripts/check_verified_queries.py   # compile + dry-run each verified query
 uv run ccl-mcp                                # MCP server (stdio)
+uv run python scripts/export_certified_metrics.py   # saved queries -> ccl_certified_metrics
+uv run python scripts/parity.py               # MCP vs marts -> docs/parity-results.md
 uv run pytest                                 # scripts and mcp_server tests
 uv run pytest scripts
 uv run pre-commit run --all-files

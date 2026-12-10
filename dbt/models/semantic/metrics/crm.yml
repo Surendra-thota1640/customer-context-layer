@@ -18,6 +18,7 @@ metrics:
     config:
       meta:
         certified: true
+        value_type: count
         owner: crm
         steward: analytics-engineering
         synonyms: [marketable customers, email opt-ins, contactable customers, opted-in customers, email audience]
