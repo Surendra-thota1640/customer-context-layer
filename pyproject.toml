@@ -28,4 +28,4 @@ members = ["mcp_server"]
 ccl-mcp = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["scripts", "mcp_server/tests"]
+testpaths = ["scripts", "mcp_server/tests", "evals/tests"]

@@ -42,6 +42,11 @@ Skip this section only if no metric's value or meaning can change.
 - [ ] `context/context.json` is regenerated and committed: `cd dbt && uv run dbt parse && cd .. && uv run python scripts/build_context.py`.
 - [ ] `context/policies.yml` changes (PII, minimum group size, consent) are approved by their owner (crm for consent).
 
+## Agent skills, hooks and evals
+
+- [ ] Changes to `.claude/skills/`, `.claude/agents/`, `.claude/hooks/`, the glossary or the MCP server: ran `make evals LIMIT=5` (or the full `make evals`) and committed `docs/eval-results.md`.
+- [ ] A new PII pattern in `flag_pii_prompt.py` doesn't flag any verified query or non-PII eval question (pytest checks).
+
 ## Data and PII
 
 - [ ] New or changed columns in staging, silver or gold declare `meta.pii`, and gold columns have a `data_type` (`scripts/check_pii_meta.py` passes).
