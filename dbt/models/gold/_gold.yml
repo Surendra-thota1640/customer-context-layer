@@ -56,9 +56,60 @@ models:
       - name: consent_updated_at
         data_type: timestamp
         config: {meta: {pii: none}}
+      - name: first_order_date
+        data_type: date
+        description: Date of the first valid (non-cancelled) order; null if none.
+        config: {meta: {pii: indirect}}
+      - name: last_order_date
+        data_type: date
+        description: Date of the latest valid order up to as_of_date; null if none.
+        config: {meta: {pii: indirect}}
+      - name: lifetime_orders
+        data_type: int64
+        description: Valid orders up to as_of_date. Returned orders count; cancelled do not.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: lifetime_net_revenue_sek
+        data_type: float64
+        description: >
+          Sum of fct_orders.net_revenue_sek over valid orders (items not Cancelled or
+          Returned), converted at the fixed fx_rates USDSEK planning rate. 0 if no orders.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: recency_days
+        data_type: int64
+        description: Days from last_order_date to as_of_date; null if no orders.
+        config: {meta: {pii: none}}
+      - name: frequency
+        data_type: float64
+        description: >
+          Valid orders per 30 days since the first order (tenure floored at 30 days, so a
+          one-order customer starts at 1.0); null if no orders.
+        config: {meta: {pii: none}}
+      - name: rfm_segment
+        data_type: string
+        description: >
+          Rule-based RFM segment with fixed thresholds (R = recency_days, F =
+          lifetime_orders, M = lifetime_net_revenue_sek), first match wins: No orders (F=0);
+          Champions (R<=90, F>=3, M>=2000); Loyal (R<=180, F>=2); New (R<=90); Promising
+          (R<=180); Lapsing (R<=365, F>=2); Hibernating (R<=365); Lost.
+        config: {meta: {pii: none}}
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['No orders', 'Champions', 'Loyal', 'New', 'Promising', 'Lapsing',
+                         'Hibernating', 'Lost']
+      - name: as_of_date
+        data_type: date
+        description: Reference date for recency_days and frequency (var as_of_date or build day).
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
 
   - name: fct_orders
-    description: One row per order.
+    description: >
+      One row per order up to as_of_date. Valid orders are those not Cancelled; Returned
+      orders are valid but their returned items add 0 to net revenue.
     columns:
       - name: order_id
         data_type: int64
@@ -82,12 +133,77 @@ models:
       - name: order_date
         data_type: date
         config: {meta: {pii: none}}
+      - name: is_valid_order
+        data_type: boolean
+        description: True unless status is Cancelled.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: customer_order_number
+        data_type: int64
+        description: 1 for the customer's first valid order, 2 for the second, ...; null if not valid.
+        config: {meta: {pii: none}}
+      - name: days_since_previous_order
+        data_type: int64
+        description: Days since the customer's previous valid order; null for first or invalid orders.
+        config: {meta: {pii: none}}
       - name: item_count
         data_type: int64
         config: {meta: {pii: none}}
       - name: gross_revenue_usd
         data_type: float64
         config: {meta: {pii: none}}
+      - name: net_revenue_usd
+        data_type: float64
+        description: Sum of sale_price_usd of items not Cancelled or Returned; 0 for cancelled orders.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: net_revenue_sek
+        data_type: float64
+        description: net_revenue_usd at the fixed fx_rates USDSEK planning rate.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+
+  - name: fct_customer_cohort_months
+    description: >
+      Monthly acquisition cohorts: one row per customer and calendar month with at least
+      one valid order. cohort_month is the month of the first valid order.
+    columns:
+      - name: customer_month_key
+        data_type: string
+        description: customer_key|YYYY-MM of activity_month.
+        config: {meta: {pii: indirect}}
+        data_tests: [unique, not_null]
+      - name: customer_key
+        data_type: string
+        config: {meta: {pii: indirect}}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: cohort_month
+        data_type: date
+        description: First day of the month of the customer's first valid order.
+        config: {meta: {pii: indirect}}
+        data_tests: [not_null]
+      - name: activity_month
+        data_type: date
+        description: First day of a month in which the customer placed a valid order.
+        config: {meta: {pii: indirect}}
+        data_tests: [not_null]
+      - name: months_since_first_order
+        data_type: int64
+        description: Calendar months from cohort_month to activity_month (0 = cohort month).
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: complete_months_observed
+        data_type: int64
+        description: >
+          Whole calendar months after cohort_month that ended by as_of_date (-1 while the
+          cohort month is still open). Month N retention is final once this is >= N.
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
 
   - name: fct_order_items
     description: One row per order item.

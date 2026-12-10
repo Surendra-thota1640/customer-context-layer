@@ -1,0 +1,24 @@
+version: 2
+
+# Customer value metrics. Owner: finance (see .github/CODEOWNERS).
+
+metrics:
+  - name: historical_clv_sek
+    label: Historical CLV (SEK)
+    description: >
+      Average lifetime net revenue per customer with at least one valid order, in SEK, as
+      of as_of_date. Net revenue is the sale price of items not Cancelled or Returned,
+      converted at the fixed USDSEK planning rate in the fx_rates seed. By metric_time it
+      is bucketed by first order date (average CLV of each acquisition cohort so far).
+      Caveats: historical, not predictive (no future value or churn model); revenue, not
+      margin (no cost, shipping or tax); a fixed FX rate, not the rate on the order date;
+      customers without orders are excluded; younger cohorts have had less time to spend.
+    type: simple
+    type_params:
+      measure: lifetime_net_revenue_per_ordering_customer_sek
+    config:
+      meta:
+        certified: true
+        owner: finance
+        steward: analytics-engineering
+        synonyms: [customer lifetime value, CLV, LTV, lifetime value, average customer value, revenue per customer]

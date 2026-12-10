@@ -40,3 +40,32 @@ seeds:
       - name: consent_updated_at
         config: {meta: {pii: none}}
         data_tests: [not_null]
+
+  - name: fx_rates
+    description: >
+      Fixed currency conversion rates used for SEK amounts in gold. Owned by finance; one
+      row per currency pair. USDSEK is a planning rate, not a market rate, so SEK amounts
+      do not reflect historical exchange-rate movements.
+    config:
+      column_types:
+        currency_pair: string
+        from_currency: string
+        to_currency: string
+        rate: float64
+        rate_source: string
+        effective_date: date
+    columns:
+      - name: currency_pair
+        config: {meta: {pii: none}}
+        data_tests: [unique, not_null]
+      - name: from_currency
+        config: {meta: {pii: none}}
+      - name: to_currency
+        config: {meta: {pii: none}}
+      - name: rate
+        config: {meta: {pii: none}}
+        data_tests: [not_null]
+      - name: rate_source
+        config: {meta: {pii: none}}
+      - name: effective_date
+        config: {meta: {pii: none}}

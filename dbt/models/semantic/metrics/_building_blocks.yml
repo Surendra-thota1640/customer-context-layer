@@ -1,0 +1,65 @@
+version: 2
+
+# Inputs to ratio metrics. Not certified: answer questions with the certified metrics
+# in growth.yml, finance.yml and crm.yml. Owned by analytics-engineering.
+
+metrics:
+  - name: valid_orders
+    label: Valid orders
+    description: >
+      Count of orders that are not Cancelled, by order date. Building block for
+      purchase_frequency; returned orders are included.
+    type: simple
+    type_params:
+      measure: valid_order_count
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [order count, number of orders]
+
+  - name: ordering_customers
+    label: Customers with orders
+    description: >
+      Customers with at least one valid order, bucketed by first order date. Building
+      block for repeat_purchase_rate.
+    type: simple
+    type_params:
+      measure: ordering_customer_count
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [buyers, purchasers]
+
+  - name: repeat_customers
+    label: Repeat customers
+    description: >
+      Customers with at least two valid orders as of as_of_date, bucketed by first order
+      date. Building block for repeat_purchase_rate.
+    type: simple
+    type_params:
+      measure: repeat_customer_count
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [repeat buyers]
+
+  - name: cohort_customers
+    label: Cohort customers
+    description: >
+      Distinct customers in fct_customer_cohort_months, by cohort month. Building block
+      for retention_rate_m1/m3/m6; filter on months_since_first_order to use it.
+    type: simple
+    type_params:
+      measure: cohort_customer_count
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [cohort size]
