@@ -48,6 +48,11 @@
 /scripts/parity.py                              @Surendra-thota1640
 /docs/parity-results.md                         @Surendra-thota1640
 
+# README, docs and the public dbt docs site (intended: @<org>/analytics-engineering)
+/README.md                                      @Surendra-thota1640
+/docs/                                          @Surendra-thota1640
+/scripts/check_docs_site.py                     @Surendra-thota1640
+
 # Agent skills, subagent, hooks and evals (intended: @<org>/analytics-engineering)
 /.claude/                                       @Surendra-thota1640
 /evals/                                         @Surendra-thota1640
