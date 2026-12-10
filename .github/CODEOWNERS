@@ -41,5 +41,10 @@
 /scripts/build_context.py                       @Surendra-thota1640
 /scripts/check_verified_queries.py              @Surendra-thota1640
 
+# MCP server and its guardrails (intended: @<org>/analytics-engineering)
+/mcp_server/                                    @Surendra-thota1640
+/Makefile                                       @Surendra-thota1640
+/.mcp.json                                      @Surendra-thota1640
+
 # Who owns what is itself owned (intended: @<org>/analytics-engineering)
 /.github/                                       @Surendra-thota1640

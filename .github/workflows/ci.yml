@@ -47,7 +47,7 @@ jobs:
           SKIP: sqlfluff-lint
 
       - name: pytest
-        run: uv run pytest scripts
+        run: uv run pytest
 
       # context/context.json must be regenerated and committed with any change to models,
       # metrics or context/*.yml. dbt parse needs no BigQuery access, so this runs on every

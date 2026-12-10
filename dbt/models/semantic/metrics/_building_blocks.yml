@@ -63,3 +63,57 @@ metrics:
         owner: analytics-engineering
         steward: analytics-engineering
         synonyms: [cohort size]
+
+  - name: retention_cohort_size_m1
+    label: Month-1 retention denominator
+    description: >
+      Customers in cohorts whose month 1 has fully ended by as_of_date: the exact
+      denominator of retention_rate_m1. Used as its minimum-group-size companion count.
+    type: simple
+    type_params:
+      measure: cohort_customer_count
+    filter: |
+      {{ Dimension('customer_month__months_since_first_order') }} = 0
+      and {{ Dimension('customer_month__complete_months_observed') }} >= 1
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [month 1 cohort size]
+
+  - name: retention_cohort_size_m3
+    label: Month-3 retention denominator
+    description: >
+      Customers in cohorts whose month 3 has fully ended by as_of_date: the exact
+      denominator of retention_rate_m3. Used as its minimum-group-size companion count.
+    type: simple
+    type_params:
+      measure: cohort_customer_count
+    filter: |
+      {{ Dimension('customer_month__months_since_first_order') }} = 0
+      and {{ Dimension('customer_month__complete_months_observed') }} >= 3
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [month 3 cohort size]
+
+  - name: retention_cohort_size_m6
+    label: Month-6 retention denominator
+    description: >
+      Customers in cohorts whose month 6 has fully ended by as_of_date: the exact
+      denominator of retention_rate_m6. Used as its minimum-group-size companion count.
+    type: simple
+    type_params:
+      measure: cohort_customer_count
+    filter: |
+      {{ Dimension('customer_month__months_since_first_order') }} = 0
+      and {{ Dimension('customer_month__complete_months_observed') }} >= 6
+    config:
+      meta:
+        certified: false
+        owner: analytics-engineering
+        steward: analytics-engineering
+        synonyms: [month 6 cohort size]

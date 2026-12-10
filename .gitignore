@@ -13,3 +13,6 @@ __pycache__/
 # MCP Toolbox binary (make toolbox) and local eval run logs
 .tools/
 evals/results/
+
+# MCP audit log (make audit-upload loads it into ccl_audit.ai_queries)
+logs/

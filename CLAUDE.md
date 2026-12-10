@@ -103,6 +103,20 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   and apply `policies.yml` (suppress groups under 10 customers; audience counts use
   `reachable_customers` only).
 
+## MCP server (`mcp_server/`, package `ccl_mcp`)
+
+- `uv run ccl-mcp` (stdio; `.mcp.json` registers it for Claude Code). Runs as `ai-reader`
+  (impersonated from your ADC) and reads `context/context.json`.
+- Tools: `search_context`, `list_metrics`, `query_metric` (MetricFlow, `DBT_TARGET=ai`,
+  `--limit 100`; the explained SQL is guarded, dry-run, then run as-is) and `lookup_rows`
+  (aggregate SELECT on `ccl_gold`/`ccl_certified_metrics` only; not governed).
+- Guardrails live in `ccl_mcp/guards.py`: groups under 10 customers suppressed (companion counts
+  from `policies.yml`), email/phone output blocked, `restricted_pii` and PII column names refused,
+  SELECT only within 1 GB, no `SELECT *`, `customer_key` only in `COUNT(DISTINCT ...)` or joins,
+  and `where` filters limited to dimension comparisons. Every response has a `source`.
+- Every call is appended to `logs/audit.jsonl` (gitignored; never result values). The user runs
+  `make audit-upload` to `bq load` it into `ccl_audit.ai_queries` (rule 6: don't run it yourself).
+
 ## PII salt
 
 - Direct identifiers go only to `models/restricted_pii/`. Everywhere else, use the pseudonymous
@@ -131,6 +145,8 @@ cd dbt && uv run mf validate-configs          # semantic layer
 uv run python scripts/kpi_checks.py           # gold SQL vs MetricFlow, as ai-reader
 uv run python scripts/build_context.py        # regenerate context/context.json (after dbt parse)
 uv run python scripts/check_verified_queries.py   # compile + dry-run each verified query
+uv run ccl-mcp                                # MCP server (stdio)
+uv run pytest                                 # scripts and mcp_server tests
 uv run pytest scripts
 uv run pre-commit run --all-files
 ```

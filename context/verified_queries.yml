@@ -71,13 +71,13 @@ queries:
 
   - id: retention-by-cohort-and-channel
     question: Does month-1 retention differ by acquisition channel for 2025 cohorts?
-    metrics: [retention_rate_m1, cohort_customers]
+    metrics: [retention_rate_m1, retention_cohort_size_m1]
     group_by: [customer__traffic_source]
     start_time: "2025-01-01"
     end_time: "2025-12-31"
     notes: >
-      cohort_customers (distinct customers in the cohorts) is the companion count for the
-      minimum group size. Don't add a where on months_since_first_order: it would also
+      retention_cohort_size_m1 is the exact retention denominator, the companion count for
+      the minimum group size. Don't add a where on months_since_first_order: it would also
       filter the retention numerator.
 
   - id: purchase-frequency-by-quarter

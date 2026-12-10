@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "customer-context-layer": {
+      "command": "uv",
+      "args": ["run", "ccl-mcp"]
+    }
+  }
+}
