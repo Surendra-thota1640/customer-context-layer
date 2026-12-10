@@ -1,0 +1,78 @@
+# dbt docs -> GitHub Pages (https://surendra-thota1640.github.io/customer-context-layer/).
+#
+# No Google Cloud identity and no warehouse access: the site is built from the project
+# files only (`--empty-catalog`, so column types come from the model contracts, not
+# BigQuery), and nothing ever reads ccl_restricted_pii. `--no-compile` keeps compiled SQL
+# out, because compiled hash_pii() SQL contains PII_SALT; scripts/check_docs_site.py fails
+# the build if compiled SQL or the salt appears anywhere in the site.
+#
+# One-time setup (a person, CLAUDE.md rule 6): Settings -> Pages -> Source: GitHub Actions.
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dbt/**"
+      - "scripts/check_docs_site.py"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  DBT_TARGET: ci # parse only; never connects
+  DBT_CI_DATASET: ci_docs
+  DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups --locked
+
+      - name: dbt docs (no compile, no catalog query)
+        working-directory: dbt
+        run: |
+          uv run dbt deps
+          uv run dbt parse --target-path "$RUNNER_TEMP/dbt-docs"
+          uv run dbt docs generate --no-compile --empty-catalog --static --target-path "$RUNNER_TEMP/dbt-docs"
+          mkdir -p "$RUNNER_TEMP/site"
+          cp "$RUNNER_TEMP/dbt-docs/static_index.html" "$RUNNER_TEMP/site/index.html"
+
+      - name: No compiled SQL or PII_SALT in the site
+        env:
+          PII_SALT: ${{ secrets.PII_SALT }} # only to scan for it; never printed
+        run: >
+          uv run python scripts/check_docs_site.py
+          --manifest "$RUNNER_TEMP/dbt-docs/manifest.json" --site "$RUNNER_TEMP/site"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

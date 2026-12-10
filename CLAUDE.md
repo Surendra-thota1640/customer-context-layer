@@ -76,6 +76,10 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 - Folder-level `+schema` plus base dataset `ccl` gives `ccl_<layer>`. A model must live under a
   layer folder (`staging`, `restricted_pii`, `silver`, `gold`, `semantic`, `certified_metrics`).
 - Every target sets `maximum_bytes_billed: 1000000000`.
+- Public dbt docs (`.github/workflows/docs.yml`, GitHub Pages) are built with
+  `dbt docs generate --no-compile --empty-catalog --static`: no compiled SQL (it would contain
+  the salt) and no warehouse access. `scripts/check_docs_site.py` fails the build otherwise.
+  Never publish dbt artifacts any other way.
 - Shared business rules in gold: a valid order is any order not `Cancelled` (returned orders count);
   net revenue excludes `Cancelled` and `Returned` items; SEK amounts use the single USDSEK planning
   rate in seed `fx_rates` (owned by finance). Lifecycle fields are computed as of the var
