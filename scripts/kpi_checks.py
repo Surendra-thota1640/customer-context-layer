@@ -268,10 +268,9 @@ def render_sql(check: Check, start: str, end: str, gold: str) -> str:
     return check.sql.format(gold=gold, start=start, end=end)
 
 
-def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
-    """Apply dry_run.py's guards, dry-run, then run the same SQL with a byte cap."""
+def guard(client, sql: str, max_bytes: int) -> tuple[str, int]:
+    """Apply dry_run.py's guards and dry-run. Returns (the SQL to run, bytes it scans)."""
     from google.api_core.exceptions import GoogleAPIError
-    from google.cloud import bigquery
 
     sql = dry_run.extract_sql(sql)
     # Stricter than dry_run.py: also catches ci_pr_<N>_restricted_pii in CI.
@@ -289,6 +288,15 @@ def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
         raise QueryRefused(
             f"would process {dry_run.human_bytes(total)}, over {dry_run.human_bytes(max_bytes)}"
         )
+    return sql, total
+
+
+def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
+    """Apply dry_run.py's guards, dry-run, then run the same SQL with a byte cap."""
+    from google.api_core.exceptions import GoogleAPIError
+    from google.cloud import bigquery
+
+    sql, _ = guard(client, sql, max_bytes)
     config = bigquery.QueryJobConfig(maximum_bytes_billed=max_bytes)
     try:
         job = client.query(sql, job_config=config, location=dry_run.LOCATION)
@@ -299,21 +307,26 @@ def guarded_query(client, sql: str, max_bytes: int) -> list[tuple[object, ...]]:
 
 def mf_explain(metric: str, start: str, end: str, target: str = "ai") -> str:
     """SQL that `mf query` would run for the metric by month, for the dbt target."""
-    cmd = [
-        "mf",
-        "query",
-        "--metrics",
-        metric,
-        "--group-by",
-        "metric_time__month",
-        "--order",
-        "metric_time__month",
-        "--start-time",
-        start,
-        "--end-time",
-        end,
-        "--explain",
-    ]
+    return mf_explain_args(
+        [
+            "--metrics",
+            metric,
+            "--group-by",
+            "metric_time__month",
+            "--order",
+            "metric_time__month",
+            "--start-time",
+            start,
+            "--end-time",
+            end,
+        ],
+        target,
+    )
+
+
+def mf_explain_args(args: Sequence[str], target: str = "ai") -> str:
+    """Output of `mf query <args> --explain` for the dbt target."""
+    cmd = ["mf", "query", *args, "--explain"]
     env = {**os.environ, "DBT_TARGET": target}
     proc = subprocess.run(
         cmd, cwd=DBT_DIR, env=env, capture_output=True, text=True, check=False
