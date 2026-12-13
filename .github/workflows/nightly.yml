@@ -43,6 +43,22 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-groups --locked
 
+      # Without this secret the auth step still succeeds (as the raw WIF principal), and dbt
+      # then fails with a misleading 403 when it tries to impersonate dbt-runner.
+      - name: Check nightly secrets
+        env:
+          WIF_PROVIDER: ${{ secrets.WIF_PROVIDER }}
+          WIF_NIGHTLY_SERVICE_ACCOUNT: ${{ secrets.WIF_NIGHTLY_SERVICE_ACCOUNT }}
+        run: |
+          missing=0
+          for name in PII_SALT WIF_PROVIDER WIF_NIGHTLY_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set. Run scripts/setup_wif.sh and add the secrets it prints."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Authenticate to Google Cloud (WIF, github-nightly)
         uses: google-github-actions/auth@v3
         with:
