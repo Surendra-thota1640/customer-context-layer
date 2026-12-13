@@ -5,13 +5,13 @@
 # data roles itself: the dev dbt target impersonates dbt-runner (build, export) and the
 # checks impersonate ai-reader. PR runs use github-ci, which can't read any ccl_* dataset.
 #
-# The project is a BigQuery sandbox (tables expire after 60 days): dbt build re-creates the
-# layer tables and the export pushes each mart's expiry out, so running nightly keeps them.
+# On demand only (Actions > nightly > Run workflow, or `gh workflow run nightly.yml`); there
+# is no schedule. The project is a BigQuery sandbox (tables expire after 60 days): dbt build
+# re-creates the layer tables and the export pushes each mart's expiry out 59 days, so run
+# it at least once every ~8 weeks to keep them.
 name: nightly
 
 on:
-  schedule:
-    - cron: "0 3 * * *" # 03:00 UTC daily
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,22 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --all-groups --locked
+
+      # Without this secret the auth step still succeeds (as the raw WIF principal), and dbt
+      # then fails with a misleading 403 when it tries to impersonate dbt-runner.
+      - name: Check nightly secrets
+        env:
+          WIF_PROVIDER: ${{ secrets.WIF_PROVIDER }}
+          WIF_NIGHTLY_SERVICE_ACCOUNT: ${{ secrets.WIF_NIGHTLY_SERVICE_ACCOUNT }}
+        run: |
+          missing=0
+          for name in PII_SALT WIF_PROVIDER WIF_NIGHTLY_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set. Run scripts/setup_wif.sh and add the secrets it prints."
+              missing=1
+            fi
+          done
+          exit "$missing"
 
       - name: Authenticate to Google Cloud (WIF, github-nightly)
         uses: google-github-actions/auth@v3

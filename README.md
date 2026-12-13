@@ -68,7 +68,7 @@ flowchart LR
 | `github-nightly` (nightly on `main`, WIF) | Impersonate `dbt-runner` and `ai-reader` | Anything on its own: it has no data roles |
 
 Automation: **CI** on every PR (tests, dbt build, KPI checks, verified queries).
-**Nightly** at 03:00 UTC (rebuild, export the marts, KPI checks, MCP-vs-mart parity).
+**Nightly**, run on demand from the Actions tab (rebuild, export the marts, KPI checks, MCP-vs-mart parity).
 **docs** publishes the dbt docs on each push to `main`.
 
 ## Semantic layer vs context layer
