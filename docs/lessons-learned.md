@@ -99,7 +99,7 @@ that the two agree.
 sandbox, and tables silently expire.
 
 **Fix.** The export uses `WRITE_TRUNCATE` load jobs with an explicit schema. It pushes
-each table's expiry out 59 days, and the nightly job keeps doing so. CLAUDE.md rule 2 has
+each table's expiry out 59 days, and each (on-demand) nightly run does so again. CLAUDE.md rule 2 has
 one named exception for this.
 
 **Rule.** Write exceptions to hard rules down where the rule is.

@@ -59,5 +59,5 @@ Every row also has `metric_version` (the git SHA of the definitions) and `export
 - Historical CLV is net revenue in SEK (fixed planning rate in seed `fx_rates`), not
   margin.
 - Snapshot metrics (`at_risk_customers`, `reachable_customers`, the RFM page) are as of the
-  last nightly build.
-- The marts expire if the nightly job stops for 60 days (BigQuery sandbox).
+  last nightly run (on demand).
+- The marts expire if the nightly job is not run for 60 days (BigQuery sandbox).

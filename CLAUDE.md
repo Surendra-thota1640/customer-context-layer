@@ -54,8 +54,8 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
   `github-ci` runs CI through Workload Identity Federation (`scripts/setup_wif.sh`);
   `github-nightly` runs `.github/workflows/nightly.yml` on main only and impersonates `dbt-runner`
   and `ai-reader` (no data roles of its own).
-- The project is a BigQuery sandbox: tables expire after 60 days and there is no DML. The nightly
-  build re-creates the layer tables and the export pushes each mart's expiry out 59 days.
+- The project is a BigQuery sandbox: tables expire after 60 days and there is no DML. A nightly
+  run (manual) re-creates the layer tables and the export pushes each mart's expiry out 59 days.
 
 ## dbt
 
@@ -111,7 +111,8 @@ These are not negotiable. If a task seems to need breaking one, stop and ask the
 - `scripts/parity.py`: the same questions through the MCP server's `query_metric` and from the
   marts (Jan–Jun 2025); counts exact, ratios 0.0001, amounts 0.01; writes
   `docs/parity-results.md`. Run it right after an export.
-- `nightly.yml` (03:00 UTC, main): dbt build, `meta.pii` gate, export, `kpi_checks`, parity,
+- `nightly.yml` (on demand via `workflow_dispatch`, main only; no schedule, so run it at least
+  every ~8 weeks or the sandbox tables expire): dbt build, `meta.pii` gate, export, `kpi_checks`, parity,
   `build_context --check`; uploads the parity report as an artifact.
 
 ## Agent context (`context/`)
